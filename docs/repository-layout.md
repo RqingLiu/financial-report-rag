@@ -12,7 +12,7 @@
 | | `state.py` | `RunState`、`RunContext`、工具回执与终态枚举 |
 | | `policy.py` | 统一节点/模型/provider/SQL次数、修复和恢复次数、取消与剩余deadline；金额经唯一账本限制 |
 | | `planner.py` | Request / QueryPlan 契约、catalog、prompt、缓存、一次修复及计划校验 |
-| | `scope.py` | 从原问与确认中提取财年/排除条件，不按固定公司词表工作 |
+| | `scope.py` / `scope_gate.py` | 解析原问里的财年和排除条件；在目录读取前处理少量明确无关请求 |
 | | `regroup.py` | 可选证据目标重组，默认关闭 |
 | | `reference.py` | 迁移期顺序流程对照；默认CLI/API不执行，不是自动故障回退 |
 | `ingestion/` | `acquire.py` | SEC pinned manifest 下载及校验 |
@@ -95,14 +95,18 @@ flowchart TB
     validate --> done
 ```
 
-图中省略了各阶段失败后的`END`边，下表列全；虚线是默认关闭的业务路径。真实编译图导出见[agent-workflow.mmd](agent-workflow.mmd)。
+图中省略了各阶段失败后的 `END` 边，虚线表示默认关闭的路径。查看当前编译图可运行：
+
+```bash
+python -c 'from finrag.agent.graph import build_graph; print(build_graph().get_graph().draw_mermaid())'
+```
 
 ### 全部10个注册节点
 
 | 节点 | 输入 → 写入RunState | 实际实现 / 与其他模块的调用 |
 |---|---|---|
-| `catalog` | Request.as_of → `catalog_fingerprint`；目录对象在RunContext | `nodes.catalog → LiveStore.catalog`，读取已发布filing与别名，生成截止日目录快照 |
-| `plan` | 原问＋catalog → `original_plan`、`plan`；必要时终态 | `nodes.plan → planner.plan_request → validate_plan / scope.py`；DeepSeek生成needs/tasks/queries并校验 |
+| `catalog` | 请求与披露截止日 → 目录快照或范围终态 | `nodes.catalog` 先检查明确无关请求，再用 `LiveStore.catalog` 读取已发布财报与别名 |
+| `plan` | 原问、目录及可选会话历史 → `original_plan`、`plan` 或终态 | `nodes.plan` 调用单轮 planner 或会话 planner，生成检索任务并校验 |
 | `regroup`（默认关） | plan → 重组后的`plan` | `nodes.regroup_plan → agent/regroup.py:regroup`；保留需求/公司/期间，限制SQL预算，不是再补查一轮 |
 | `retrieve` | plan → `records`（每job的query、公司/财年、hits） | `nodes.retrieve → PlannedRetriever.search → prepare_searches → Voyage query embedding → LiveStore.search`；真实HNSW/可选lexical SQL |
 | `fusion` | records → `ranked`（≤512候选） | `nodes.fuse → retrieval/search.py:rank_records`；RRF及group/task交错去重；默认只融多路dense结果，不等于hybrid |
@@ -119,7 +123,7 @@ flowchart TB
 | 来源 | 正常下一步 | 提前结束 / 其他条件 |
 |---|---|---|
 | `START` | `catalog` | — |
-| `catalog` | `plan` | error → END |
+| `catalog` | `plan` | 明确无关的独立请求或错误 → END |
 | `plan` | `retrieve` | error或action不是retrieve → END；否则regroup=true → regroup |
 | `regroup` | `retrieve` | error → END |
 | `retrieve` | `fusion` | error → END |
@@ -148,7 +152,7 @@ serving.cli / serving.api
   → runner.finish / release_unused → runtime返回
 ```
 
-`RunState`传递request、plan、records、ranked、evidence、generation和outcome；连接、模型客户端、catalog缓存及control放在`RunContext`。节点还把完整I/O写入原trace，因此看数据流时同时看state与trace，不能只看节点数量摘要。没有checkpointer、跨请求记忆或并行fan-out。`reference.py`是迁移时顺序执行对照，默认CLI/API不会使用；不是第二个Agent。
+`RunState` 传递请求、计划、候选、证据和回答。`RunContext` 持有连接、模型客户端与预算控制。Trace 记录各节点的状态变化和阶段输入输出。会话历史和 checkpoint 由外层会话入口管理。`reference.py` 保留顺序执行对照。
 
 想改**顺序/分支**看graph；改**检索/精排算法**看retrieval；改**规划/生成prompt**看planner/generation；改**预算/取消**看policy及provider账本。仅查看代码不需要触发付费请求。
 
@@ -163,10 +167,10 @@ serving.cli / serving.api
 - `RunState` 是单次运行的业务状态；live client / 连接不进入状态，放在请求独立的 `RunContext`。
 - 图默认最多 16 次节点执行、32 次模型调用；原有 ≤192 SQL 尝试、Top80、8K / 24K 和累计计费停止线不变。金额预留与结算仍只有原 ledger 一套，新增 run/operation 归属。
 - 当前默认deadline为180s，单请求上限$0.15，其中$0.04为答案headroom；在节点和外部调用前后检查。deadline为协作式，HTTP阶段/SQL timeout受剩余时间约束，不承诺立即强行中断所有在途操作。
-- 没有自动付费重试、证据补查循环、持久 checkpoint 或跨请求记忆。`available_unverified` 表示有证据，不表示语义已经验证。
+- 持久 checkpoint 和会话记忆属于外层多轮入口。`available_unverified` 表示已找到待核实的证据。
 - 本机运行环境为 `.venv-migrate`，原 `.venv` 未替换。`requirements.lock` 为运行/开发依赖；`requirements-evaluation.lock` 包含完整评测依赖。官方 PyPI 的 LangGraph 1.2.20 与已验证的 RAGAS/community 组合已锁定。
 
-[真实 StateGraph 导出](agent-workflow.mmd) · [迁移状态和下一步](rag-agent-refactor.md) · [源文件迁移记录](module-moves.json)。
+[图定义](../src/finrag/agent/graph.py) · [迁移与执行策略](rag-agent-refactor.md)
 
 图执行显式关闭 LangSmith 自动上报，继续使用本地 trace；没有新接入云端观测账户。
 
@@ -176,7 +180,7 @@ serving.cli / serving.api
 
 2026-11-12：Workflow Explorer直接使用实际图定义；每个新node记录白名单State前后变化，node与stage事件分别投影。旧trace仅展示当时记录，不重建历史。目录整理保留现有Python业务分层，删除被模块化前端替换的旧app.js/style.css，无新增archive。
 
-## 会话基础设施（默认关闭，仅离线）
+## 多轮会话入口
 
 | 文件 | 入口与调用关系 |
 | --- | --- |
@@ -187,7 +191,7 @@ serving.cli / serving.api
 | `tests/test_conversation_state.py` | 无数据库：契约、范围 patch、可信计划交接与原校验复用 |
 | `tests/test_conversation_repository.py` | 显式开启的真实临时 PostgreSQL：重启/隔离/并发/防重/回滚/故障测试；无模型 HTTP |
 
-操作命令及 F4+ 边界见 [README](../README.zh-CN.md#多轮会话基础设施f0f7)。会话对话/改写不会进入财报向量索引；默认页面仍使用原单轮入口；显式 `serve --conversation-mock` 开启离线会话页面。
+`serve --conversation-live` 在本机启用真实问答，先读最近两轮已提交记录，再复用共享问答图，并将结果写入 `finrag_conversations_live`。`serve --conversation-mock` 使用独立的 `finrag_conversations`。启动命令和预算见 [README](../README.zh-CN.md#多轮会话基础设施f0f7)。
 
 F4–F6 增量：`agent/conversation_evidence.py` 处理引用校验/缺项/合并契约，`agent/conversation_mock.py` 提供声明的合成资料与离线策略，`serving/conversation_api.py` 注册会话端点及私有 trace 存取。前端入口为 `static/conversation.html` 与 `js/conversation.js`，通过共享 `transport.js` 接收真实 SSE 阶段事件；`css/conversation.css` 复用原视觉样式。API 创建/列表/历史/回合/取消分别对应 Repository 的 create/list/history/turn，执行通过 coordinator.submit。测试入口是 `tests/test_conversation_api.py`（临时 PostgreSQL 与 HTTP）和 `tests/test_conversation_evidence.py`（纯离线源文/合并契约）。
 

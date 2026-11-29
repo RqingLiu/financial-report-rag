@@ -95,4 +95,4 @@ The scanner reads the actual Git index, checks size, token/private-key patterns,
 
 Python3.12/macOS is the current local validation environment; CI targets Linux3.12 unit contracts. The budget ledger uses POSIX file locks; Windows support is not claimed. Runtime dependencies and the optional evaluation extra now have separate lock files. The verified local environment is `.venv-migrate`; the old `.venv` was retained.
 
-Use `.venv-migrate/bin/python -m pytest -q` for the current checkout, with `requirements-evaluation.lock` installed. The original environment is not the active LangGraph environment. Source moves are recorded in `docs/module-moves.json`; only CLI/models compatibility entries remain in the package root.
+Use `.venv-migrate/bin/python -m pytest -q` with `requirements-evaluation.lock` installed. The package root keeps the CLI and model compatibility entry points. See the [current code map](repository-layout.md) for file locations.
