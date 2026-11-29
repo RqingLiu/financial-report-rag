@@ -151,3 +151,8 @@ Scoped factual follow-ups with a cited recent subject, a single issuer and overl
 Explicit natural-language comparison setup with a unique fiscal year and presentation can produce a validated comparison definition. `comparison_memory.py` checks the requested subject, metric and candidate filing vintage. The conversation repository and chronological benchmark commit that definition with its originating turn after successful delivery. A subsequent comparison re-reads the source financial inputs under the active cutoff. The state holds the definition without the financial values.
 
 The graph applies a narrow standalone scope check before catalog SQL, then reads the published issuer aliases, fiscal periods and disclosure dates needed by the planner. This grounds company and period selection and costs a metadata read for ordinary requests. Mixed and ambiguous requests continue to scoped planning. `PLANNER_PROMPT` defines the SEC research role and scope rules. `ANSWER_PROMPT` requires source evidence and validated citations.
+
+
+## Conversation scope follow-up — 2026-11-29
+
+The conversation-only planner prompt has its own cache identity, `conversation-plan-v5-scope`. It separates company-level and segment-level totals, keeps the prior quantity's scope for presentation-only changes, and allows eligible comparative columns for earlier fact years. A scope-consistent initial clarification may enter the existing one-repair path if its provenance is an older visible user turn. The single-turn schema, model, top-k, candidate and context limits stay the same. [Live evaluation and remaining scope errors](conversation-results.zh-CN.md).

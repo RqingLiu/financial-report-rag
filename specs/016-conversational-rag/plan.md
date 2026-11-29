@@ -290,3 +290,9 @@ Accept opt-in comparison definitions specified by an explicit current user direc
 ## Local live conversation
 
 Enable providers only in the explicitly selected local service. Use a separate PostgreSQL conversation namespace and the existing shared ledger. Read the bounded committed prefix before the existing research graph. Store actual outcomes and trace with the admitted turn, and keep GET requests read-only. Verify API, persistence, and browser behavior with offline injected receipts. Report prior live and current offline results separately.
+
+## Evaluation-driven scope and clarification checks
+
+Version the conversation planner prompt separately from single-turn planning. Explain issuer-level versus segment-level totals, fields held constant for presentation changes, report/fact years and explicit profitability requests. Reuse the existing bounded clarification review when a validated earlier visible turn supplies provenance and the inferred issuer and subject still match the latest focus. No new model, data agent, retrieval change, or comparison-state migration is required.
+
+Use actual chronological inputs and resulting histories with a fixed corpus. Budget by complete dialogue group with the shared ledger. Record each observed version, stay under each batch cap, and retain missing or failed turns. Export only allowed per-case observations and rubric diagnostics after execution.

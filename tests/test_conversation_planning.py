@@ -13,6 +13,7 @@ from finrag.agent.conversation_planning import (
     ConversationPlan,
     ConversationPlanningContext,
     RetainedResult,
+    can_reconsider_clarification,
     clarification_plan,
     plan_conversation_request,
     reconcile_provenance,
@@ -400,6 +401,42 @@ def test_factual_clarification_keeps_safe_original_after_bounded_review(
     if expected == "clarify":
         assert result.research.clarification_questions == ask
         assert not result.research.tasks
+
+
+@pytest.mark.parametrize(
+    ("source", "years", "scope", "should_retry"),
+    [
+        ("t1", [2023], "Operations", True),
+        ("unseen", [2023], "Operations", False),
+        ("t1", [2021], "Operations", False),
+        ("t1", [2023], "Products", False),
+    ],
+)
+def test_clarification_review_uses_visible_history_without_widening_active_scope(
+    source, years, scope, should_retry
+):
+    question = "How much of the change can we attribute to recurring factors?"
+    focus = intent(
+        "QUILL FY2023 and FY2024 operations",
+        ["QUILL"],
+        [2023, 2024],
+        business_scope="Operations",
+    )
+    prepared = prepare_research_turn(
+        conversation(saved=False),
+        turn(3, question),
+        [
+            turn(1, focus.question, result=delivered(focus)),
+            turn(2, "What drove the change?", result=delivered(focus)),
+        ],
+    )
+    context = prepared.planning_context
+    assert context.latest_focus_turn_id == "t2"
+    first = clarification_plan(prepared.request, ["Which factors?"], "Scope uncertain")
+    first.intent = intent(
+        question, ["QUILL"], years, history_source_turn_ids=[source], business_scope=scope
+    )
+    assert can_reconsider_clarification(first, prepared.request, context) is should_retry
 
 
 @pytest.mark.parametrize(

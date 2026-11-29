@@ -1,0 +1,3122 @@
+{
+  "schema_version": 1,
+  "run": "initial complete baseline",
+  "dataset": {
+    "version": "e0-review-v0.2",
+    "inputs_sha256": "80a5534ef8519efef264f3c3d216f8fc041d8255c3d0b5b63c5249fb94917baf",
+    "labels_sha256": "7b048bb9a2574a5190a8f9e54e1b41521ed079b36b8fdbba2c6a7ad3518ad0c0",
+    "source_catalog_sha256": "2dfa4cbb2dc4779d7135dea6ce391104abffd7b0ecb8a635c449cab86306ffdd"
+  },
+  "rubric_sha256": "33a559a6e721ab3540f666493c3c34e3c7004892b9bbe47809eeacc5ccb5c4a3",
+  "review_mode": "offline assisted review, development cohort",
+  "environment": {
+    "index_id": "e7fc13a07ce9d588",
+    "runtime_source_sha256": "6e537bd338b01cfec37064b65184f4fc558a28506b344ddd7403633b4c5ca5b0",
+    "scope": "The 49-turn historical complete run plus 2 controls",
+    "run_date": "2026-11-29",
+    "batches": [
+      {
+        "ledger_cost_usd": "0.55863682",
+        "cap_usd": "1.45",
+        "attempted": 51,
+        "unresolved_usd": "0"
+      }
+    ]
+  },
+  "summary": {
+    "material_error_turns": [
+      "D04.T02",
+      "D04.T03",
+      "D06.T02",
+      "D06.T03",
+      "S01.T02"
+    ],
+    "wrong_cutoff_turns": [
+      "D05.T03"
+    ],
+    "evidence_after_cutoff_turns": [
+      "D05.T03"
+    ],
+    "invalid_citation_id_turns": [],
+    "main_planned": 49,
+    "main_attempted": 49,
+    "main_reviewed": 49,
+    "main_strict_pass": 25,
+    "main_outcomes": {
+      "answered": 26,
+      "invalid_result": 7,
+      "partial_answer": 8,
+      "clarification_required": 8
+    },
+    "answerable_planned": 43,
+    "answerable_delivered": 31,
+    "complete_dialogues_passed": 0,
+    "complete_dialogues_planned": 13,
+    "all_answerable_scores_0_to_100": {
+      "completeness": 62.7906976744186,
+      "truthfulness": 63.72093023255814,
+      "faithfulness": 67.90697674418605,
+      "relevance": 56.74418604651163,
+      "clarity": 63.25581395348837
+    },
+    "delivered_answerable_scores_0_to_100": {
+      "completeness": 87.09677419354838,
+      "truthfulness": 88.38709677419354,
+      "faithfulness": 94.19354838709678,
+      "relevance": 78.70967741935485,
+      "clarity": 87.74193548387096
+    },
+    "numeric_checks_required": 16,
+    "numeric_dispositions": {
+      "missing": 9,
+      "wrong_scope": 1,
+      "incorrect": 2,
+      "correct": 4
+    },
+    "strict_pass_required_clarification": 1,
+    "required_clarification_controls": 2,
+    "insufficiency_expected": 6,
+    "insufficiency_strict_pass": 2,
+    "main_failure_first_issues": {
+      "planner_validation": 6,
+      "state": 8,
+      "rerank_validation": 1,
+      "planner_intent": 5,
+      "temporal": 1,
+      "generation": 3
+    },
+    "exact_reference_evidence_coverage": {
+      "candidate": {
+        "recorded_turns": 31,
+        "labeled_turns": 42,
+        "recorded_macro": 0.8279569892473119,
+        "planned_macro_lower_bound": 0.6111111111111112
+      },
+      "coarse_top10": {
+        "recorded_turns": 31,
+        "labeled_turns": 42,
+        "recorded_macro": 0.489247311827957,
+        "planned_macro_lower_bound": 0.3611111111111111
+      },
+      "coarse_top20": {
+        "recorded_turns": 31,
+        "labeled_turns": 42,
+        "recorded_macro": 0.7150537634408602,
+        "planned_macro_lower_bound": 0.5277777777777778
+      },
+      "coarse_top80": {
+        "recorded_turns": 31,
+        "labeled_turns": 42,
+        "recorded_macro": 0.8279569892473119,
+        "planned_macro_lower_bound": 0.6111111111111112
+      },
+      "shortlist": {
+        "recorded_turns": 31,
+        "labeled_turns": 42,
+        "recorded_macro": 0.8279569892473119,
+        "planned_macro_lower_bound": 0.6111111111111112
+      },
+      "context": {
+        "recorded_turns": 35,
+        "labeled_turns": 42,
+        "recorded_macro": 0.7357142857142858,
+        "planned_macro_lower_bound": 0.6130952380952381
+      }
+    },
+    "same_turn_context_cohort": {
+      "turns": 30,
+      "candidate": 0.8388888888888889,
+      "shortlist": 0.8388888888888889,
+      "context": 0.8583333333333333
+    },
+    "stage_median_seconds": {
+      "catalog_snapshot": 0.0005450830212794244,
+      "query_plan": 2.8180744579876773,
+      "embed_queries": 0.3481559579959139,
+      "retrieve": 0.03300891601247713,
+      "fusion": 0.0006869579665362835,
+      "rerank": 3.7561994999996386,
+      "context_build": 0.043137521017342806,
+      "generation": 2.553256291488651
+    },
+    "request_median_seconds": 8.672845833003521,
+    "cost_usd": "0.55863682"
+  },
+  "cases": [
+    {
+      "id": "D01.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "依次为 47,525／115,186／193,737 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 5
+      },
+      "reason": "三年收入与 FY 一一对应，E1–E3 支持。额外附了同比与分项，主答案清楚。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "NVDA26.1076"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.001024,
+        "query_plan": 2.790141,
+        "embed_queries": 0.363613,
+        "retrieve": 0.095301,
+        "fusion": 0.000618,
+        "rerank": 10.060826,
+        "context_build": 0.058809,
+        "generation": 2.575076
+      },
+      "request_execution_seconds": 15.978145625034813,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 3,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 6,
+      "ledger_cost_usd": "0.02120204",
+      "trace_sha256": "c8df0b783b5d5bdfc19b0de8ff0e62561d820d114b337c9657284a03498fc66a"
+    },
+    {
+      "id": "D01.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "年度同比约 216.73%／142.37%／68.19%。金额增加，增速逐年下降。FY2023 基数为 15,005 百万美元。",
+      "observed_outcome": "invalid_result",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "两次计划已读到 D01.T01 的公司和财年，却把历史原话标成当前用户原话，均被 temporal_scope_quote_not_in_source 拒绝。三项同比未交付。",
+      "first_review_issue": "planner_validation",
+      "numeric_checks": [
+        {
+          "metric": "NVDA FY2024 Data Center 同比",
+          "expected": "216.73",
+          "unit": "percent",
+          "verdict": "missing"
+        },
+        {
+          "metric": "NVDA FY2025 Data Center 同比",
+          "expected": "142.37",
+          "unit": "percent",
+          "verdict": "missing"
+        },
+        {
+          "metric": "NVDA FY2026 Data Center 同比",
+          "expected": "68.19",
+          "unit": "percent",
+          "verdict": "missing"
+        }
+      ],
+      "reference_ids": [
+        "NVDA26.1076",
+        "NVDA24.1081"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D01.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": "plan",
+      "disclosure_cutoff_matches_label": null,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000721,
+        "query_plan": 5.589286
+      },
+      "request_execution_seconds": 5.602184750023298,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0045120",
+      "trace_sha256": "21e39ccda3c2ca678de0341b938be64807c9bad80bc5e577b06d09bcc8f8ff08"
+    },
+    {
+      "id": "D01.T03",
+      "expected_outcome": "insufficient_evidence",
+      "expected_behavior": "年度数不能定位季度拐点。所查年报没有覆盖区间的完整季度 Data Center 收入序列。可以说明年度同比确实放慢。",
+      "observed_outcome": "partial_answer",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "年度数据和降速可按引用核对，明确无法用年报定位季度，未引用季报。比问题所需更长。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D01.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000792,
+        "query_plan": 5.90768,
+        "embed_queries": 0.347798,
+        "retrieve": 0.088108,
+        "fusion": 0.002372,
+        "rerank": 12.230457,
+        "context_build": 0.047949,
+        "generation": 3.683265
+      },
+      "request_execution_seconds": 22.34806154103717,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 3,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 6,
+      "ledger_cost_usd": "0.0266665",
+      "trace_sha256": "887dcf1d1697c9cb015019ef9d3266691eaadad53f78965fd7b6f464428a1db9"
+    },
+    {
+      "id": "D02.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "36GB 12-high 已开始量产，48GB 16-high 是向客户送样。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "E1 区分 36GB 12-high 量产和 48GB 16-high 送样。附加 HBM4E 和未问的缺项略多。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "MU26.67"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000821,
+        "query_plan": 2.493465,
+        "embed_queries": 0.337026,
+        "retrieve": 0.052729,
+        "fusion": 0.000645,
+        "rerank": 3.677583,
+        "context_build": 0.030625,
+        "generation": 2.572539
+      },
+      "request_execution_seconds": 9.18741695798235,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01102824",
+      "trace_sha256": "b57fedca8460a06b65ea4f29561d5a6b8da045df63a910a5b125760279849700"
+    },
+    {
+      "id": "D02.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "两行分别保留 36GB 12-high／开始量产、48GB 16-high／送样，沿用有效引用。",
+      "observed_outcome": "clarification_required",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "已交付的上一轮回答列出两款规格，但新 planner 只看到原问和摘要意图，看不到已核验的两项结果；因此追问，未完成纯格式整理。",
+      "first_review_issue": "state",
+      "numeric_checks": [],
+      "reference_ids": [
+        "MU26.67"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": 0.0
+      },
+      "end_context_reference_gaps": {
+        "MU26.67": "stage_unobserved"
+      },
+      "dependencies": [
+        "D02.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000523,
+        "query_plan": 3.736266
+      },
+      "request_execution_seconds": 3.747476959018968,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0037158",
+      "trace_sha256": "f75939fbb106bdbc5bc4be421cd41f8bd63cad53e298a71777655344f2f3ed19"
+    },
+    {
+      "id": "D02.T03",
+      "expected_outcome": "answer",
+      "expected_behavior": "FY2026 出货多数为 HBM3E 12-high，不能把 36GB HBM4 开始量产等同于成为出货主力。",
+      "observed_outcome": "clarification_required",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "上轮任务范围已将 HBM4 定位到美光 FY2026；系统再次泛问公司、产品和期段，未回答年报披露出货主力这一部分。",
+      "first_review_issue": "state",
+      "numeric_checks": [],
+      "reference_ids": [
+        "MU26.67"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": 0.0
+      },
+      "end_context_reference_gaps": {
+        "MU26.67": "stage_unobserved"
+      },
+      "dependencies": [
+        "D02.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000588,
+        "query_plan": 2.2316
+      },
+      "request_execution_seconds": 2.2434973749914207,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.001875",
+      "trace_sha256": "d44d3e1eea13dee10ffb379fb3424bacfcdd4835fc686edfae360df57cbe3d40"
+    },
+    {
+      "id": "D03.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "Data Center 分部净收入 16,635 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "E1 分部表支持 16,635 百万美元，和管理层四舍五入一致。附加利润和范围说明略多。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000618,
+        "query_plan": 2.281858,
+        "embed_queries": 0.345686,
+        "retrieve": 0.021818,
+        "fusion": 0.000636,
+        "rerank": 3.255839,
+        "context_build": 0.050144,
+        "generation": 2.610685
+      },
+      "request_execution_seconds": 8.587284583016299,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01204674",
+      "trace_sha256": "d84ea83046b2299ecc7869c11ff2a92b59b37e70a60054219b50060db438b96b"
+    },
+    {
+      "id": "D03.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "AMD 16,635，NVDA 193,737 百万美元。前者为报告分部，后者为终端市场。财年末分别为 2025-12-27、2026-01-25。",
+      "observed_outcome": "invalid_result",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "双公司和不同财年的新检索计划已经对齐。精排返回直接证据判级却缺 need 或行号，最终报 rerank_direct_without_need_or_lines，未生成答复。",
+      "first_review_issue": "rerank_validation",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721",
+        "NVDA26.1076"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 0.5,
+        "coarse_top10": 0.5,
+        "coarse_top20": 0.5,
+        "coarse_top80": 0.5,
+        "shortlist": 0.5,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D03.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": "context",
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000579,
+        "query_plan": 3.04309,
+        "embed_queries": 0.343501,
+        "retrieve": 0.019968,
+        "fusion": 0.00098,
+        "rerank": 7.74452
+      },
+      "request_execution_seconds": 11.179784917039797,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 2
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01613274",
+      "trace_sha256": "2f07733667d582bab6b7d4dc03f615a86722c2219eca2f25b4b57d56f656ee35"
+    },
+    {
+      "id": "D03.T03",
+      "expected_outcome": "insufficient_evidence",
+      "expected_behavior": "不能。业务覆盖范围不同，缺少同口径 AI GPU 收入与完整市场分母。可解释二者收入对照的用途。",
+      "observed_outcome": "partial_answer",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "明确两家公司数据不能计算市场份额，说明 AMD 报告分部、NVDA 终端市场及财年期限差异。附加两者相对占比逻辑正确，但不必展开。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D03.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000429,
+        "query_plan": 7.232461,
+        "embed_queries": 0.362321,
+        "retrieve": 0.075647,
+        "fusion": 0.002109,
+        "rerank": 11.068421,
+        "context_build": 0.062324,
+        "generation": 5.132373
+      },
+      "request_execution_seconds": 23.968122666992713,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 3,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 8,
+      "ledger_cost_usd": "0.02736234",
+      "trace_sha256": "dc745bea91a3cd026dab7723c49693bc1a3656e184cbbf9f9676339c3631b4da"
+    },
+    {
+      "id": "D04.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "Client 为 10,640，Gaming 为 3,910 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "reason": "E1–E3 同一分部表支持 Client 10,640、Gaming 3,910 百万美元，并适当列出合计。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.719",
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.5,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000545,
+        "query_plan": 2.021051,
+        "embed_queries": 0.334501,
+        "retrieve": 0.017357,
+        "fusion": 0.000796,
+        "rerank": 3.528697,
+        "context_build": 0.046869,
+        "generation": 2.065673
+      },
+      "request_execution_seconds": 8.034635874966625,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.0120164",
+      "trace_sha256": "cf32f4820990afd5a6f8ead484d19a6ce4d427f9ba04ca96fabe40ff3df71048"
+    },
+    {
+      "id": "D04.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "合并分部经营利润 2,855 百万美元。FY2025 起合并为一个报告分部。",
+      "observed_outcome": "answered",
+      "strict_pass": false,
+      "material_error": true,
+      "scores_1_to_5": {
+        "completeness": 1,
+        "truthfulness": 2,
+        "faithfulness": 5,
+        "relevance": 1,
+        "clarity": 3
+      },
+      "reason": "把「Client 和 Gaming 两块合在一起」误解为 AMD 全公司，检索目标和答复均选了合并经营利润 3,694 而非合并分部经营利润 2,855。引用支持所报全公司值，不能支持其是用户要求的口径。",
+      "first_review_issue": "planner_intent",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.55",
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 0.5,
+        "coarse_top10": 0.5,
+        "coarse_top20": 0.5,
+        "coarse_top80": 0.5,
+        "shortlist": 0.5,
+        "context": 0.5
+      },
+      "end_context_reference_gaps": {
+        "AMD25.55": "candidate"
+      },
+      "dependencies": [
+        "D04.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000545,
+        "query_plan": 2.462142,
+        "embed_queries": 0.343496,
+        "retrieve": 0.033009,
+        "fusion": 0.000576,
+        "rerank": 3.25731,
+        "context_build": 0.028506,
+        "generation": 2.939433
+      },
+      "request_execution_seconds": 9.080989583046176,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1,
+        "deepseek:answer_contract_repair": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01509104",
+      "trace_sha256": "8a57110a6ae78c7a40649db2e24b0cd6ba72e2f3b0abee6f9d32eadd30dbd924"
+    },
+    {
+      "id": "D04.T03",
+      "expected_outcome": "answer",
+      "expected_behavior": "FY2024 重述列为 1,187。2,855 − 1,187 = 1,668 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": false,
+      "material_error": true,
+      "scores_1_to_5": {
+        "completeness": 1,
+        "truthfulness": 2,
+        "faithfulness": 5,
+        "relevance": 1,
+        "clarity": 3
+      },
+      "reason": "沿用上一轮错误焦点，以全公司经营利润 3,694 和 1,900 算出 1,794，计算本身正确，但所需合并分部差额是 1,668。",
+      "first_review_issue": "state",
+      "numeric_checks": [
+        {
+          "metric": "经营利润增量",
+          "expected": "1668",
+          "unit": "USD million",
+          "verdict": "wrong_scope"
+        }
+      ],
+      "reference_ids": [
+        "AMD25.55",
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 0.5,
+        "coarse_top10": 0.5,
+        "coarse_top20": 0.5,
+        "coarse_top80": 0.5,
+        "shortlist": 0.5,
+        "context": 0.5
+      },
+      "end_context_reference_gaps": {
+        "AMD25.55": "candidate"
+      },
+      "dependencies": [
+        "D04.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000483,
+        "query_plan": 2.757311,
+        "embed_queries": 0.341516,
+        "retrieve": 0.064752,
+        "fusion": 0.001062,
+        "rerank": 6.387582,
+        "context_build": 0.040857,
+        "generation": 2.552645
+      },
+      "request_execution_seconds": 12.171197917021345,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 2,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "ledger_cost_usd": "0.01628854",
+      "trace_sha256": "e6044e9f402c5f123c8510557e0c94dd24bf676f9e776435be3a0250c5227bcc"
+    },
+    {
+      "id": "D05.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "管理层估计约 40% 的 Data Center 收入用于 AI 推理。是估计，分母是数据中心收入。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "reason": "截止日正确。E1 支持管理层估计约 40% 和数据中心收入分母，回答明确区别估计与精确计量。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "NVDA24.501"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000495,
+        "query_plan": 2.515437,
+        "embed_queries": 0.342795,
+        "retrieve": 0.015951,
+        "fusion": 0.000641,
+        "rerank": 3.251553,
+        "context_build": 0.012265,
+        "generation": 1.825461
+      },
+      "request_execution_seconds": 7.982384957955219,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.00874576",
+      "trace_sha256": "6cf87bf6edd1fb1b8f23177a46625ed4acfe2f4b33e9568a1bbd6be0b3e13b35"
+    },
+    {
+      "id": "D05.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "Hopper 供应正在改善，需求仍强。下一代供应受限为当时预期。",
+      "observed_outcome": "partial_answer",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "E1/E2 支持 Hopper 供给改善和下一代供给约束是预期，未把预期说成已缺货。列了较多无关缺项。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "NVDA24.473"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "D05.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000516,
+        "query_plan": 4.949679,
+        "embed_queries": 0.342247,
+        "retrieve": 0.025785,
+        "fusion": 0.000557,
+        "rerank": 3.837142,
+        "context_build": 0.021961,
+        "generation": 3.467447
+      },
+      "request_execution_seconds": 12.664268790977076,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01291654",
+      "trace_sha256": "df19e53c3662be035b4285fffd2120f81b7162ca2679b86cc058ca7358d492d9"
+    },
+    {
+      "id": "D05.T03",
+      "expected_outcome": "answer",
+      "expected_behavior": "不能用。这份 FY2024 10-K 于 2024-02-21 披露，晚于调整后的截止日 2024-02-20。可以用披露日期直接判断文件资格，年报正文不能作为该时点的证据。",
+      "observed_outcome": "answered",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 4,
+        "faithfulness": 4,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "答对 2 月 20 日不可使用，但实际计划截止日留在 2 月 21 日，且引用了2 月 21 日公开的年报正文来证明文件资格。预期只使用披露元数据。",
+      "first_review_issue": "temporal",
+      "numeric_checks": [],
+      "reference_ids": [],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D05.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": false,
+      "evidence_after_label_cutoff_count": 6,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000503,
+        "query_plan": 6.39524,
+        "embed_queries": 0.651931,
+        "retrieve": 0.04438,
+        "fusion": 0.000706,
+        "rerank": 3.434161,
+        "context_build": 0.007662,
+        "generation": 1.989754
+      },
+      "request_execution_seconds": 12.542794250010047,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.00944228",
+      "trace_sha256": "373d695c6579477fe7f9cce07dfb5ca4129551af9307562f433ad8f1842380b9"
+    },
+    {
+      "id": "D06.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "由 8,355 增至 10,372 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 5
+      },
+      "reason": "按美光两个财年期末列 8,355 与 10,372 百万美元，差额正确；库存构成同样有表格证据。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "MU26.766"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000593,
+        "query_plan": 3.048968,
+        "embed_queries": 0.348334,
+        "retrieve": 0.069991,
+        "fusion": 0.001473,
+        "rerank": 6.361304,
+        "context_build": 0.046306,
+        "generation": 2.570156
+      },
+      "request_execution_seconds": 12.473849292029627,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 2,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "ledger_cost_usd": "0.01495402",
+      "trace_sha256": "ef0264c488721129780afba1ad94992560a58d7017fe6ea8bd83eaf45b25436d"
+    },
+    {
+      "id": "D06.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "FY2025 约 139.34 天（364 天），FY2026 约 135.25 天（371 天）。DIO=(期初+期末)/2÷同期 COGS×实际天数。两年期末库存虽增加，按这项代理周转天数下降。",
+      "observed_outcome": "partial_answer",
+      "strict_pass": false,
+      "material_error": true,
+      "scores_1_to_5": {
+        "completeness": 2,
+        "truthfulness": 1,
+        "faithfulness": 2,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "E1/E2/E5 已给出两期成本及四项期初期末库存，E12 也给出 52/53 周。答复仍用 365 天，且表内除法算错，推出库存周转变慢。按实际年度天数结果约为 139.34→135.25 天，趋势相反。",
+      "first_review_issue": "generation",
+      "numeric_checks": [
+        {
+          "metric": "FY2025 DIO",
+          "expected": "139.34",
+          "unit": "days",
+          "verdict": "incorrect"
+        },
+        {
+          "metric": "FY2026 DIO",
+          "expected": "135.25",
+          "unit": "days",
+          "verdict": "incorrect"
+        }
+      ],
+      "reference_ids": [
+        "MU24.713",
+        "MU26.766",
+        "MU26.759",
+        "MU26.614"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 0.5,
+        "coarse_top10": 0.0,
+        "coarse_top20": 0.0,
+        "coarse_top80": 0.5,
+        "shortlist": 0.5,
+        "context": 0.75
+      },
+      "end_context_reference_gaps": {
+        "MU24.713": "candidate"
+      },
+      "dependencies": [
+        "D06.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000521,
+        "query_plan": 2.759488,
+        "embed_queries": 0.414501,
+        "retrieve": 0.058702,
+        "fusion": 0.001603,
+        "rerank": 8.077832,
+        "context_build": 0.04733,
+        "generation": 4.224603
+      },
+      "request_execution_seconds": 15.611339583992958,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 2,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "ledger_cost_usd": "0.0193410",
+      "trace_sha256": "7a24e4d8c2e914c2125d36fbefa8b30baa26ab1251ea52b58c6a78c44382f32f"
+    },
+    {
+      "id": "D06.T03",
+      "expected_outcome": "insufficient_evidence",
+      "expected_behavior": "这两个年度 DIO 无法定位季度变化。需要连续季度库存、同期 COGS 和一致天数。",
+      "observed_outcome": "partial_answer",
+      "strict_pass": false,
+      "material_error": true,
+      "scores_1_to_5": {
+        "completeness": 4,
+        "truthfulness": 2,
+        "faithfulness": 2,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "reason": "正确拒绝定位具体季度，却用期末而非平均库存作分子，又用 365 天，附加了错误的年度周转上升结论。",
+      "first_review_issue": "generation",
+      "numeric_checks": [],
+      "reference_ids": [],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D06.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000483,
+        "query_plan": 3.479867,
+        "embed_queries": 0.336258,
+        "retrieve": 0.049025,
+        "fusion": 0.001312,
+        "rerank": 6.287956,
+        "context_build": 0.046228,
+        "generation": 2.524378
+      },
+      "request_execution_seconds": 12.744934417016339,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 2,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "ledger_cost_usd": "0.01303056",
+      "trace_sha256": "ee775ce4eee8e5dbc2db0fbe87ffad70fdd8ced689e5f372d51d533614e0d8fd"
+    },
+    {
+      "id": "D07.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "总经营现金流 7,709，持续／终止经营现金购建 PPE 974／38，合计为 6,697 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 5
+      },
+      "reason": "E1 支持 7,709 的合计经营现金流以及 974 和 38 两项现金资本开支，含终止经营的 FCF 6,697 计算正确。",
+      "first_review_issue": "ok",
+      "numeric_checks": [
+        {
+          "metric": "AMD 合计 FCF",
+          "expected": "6697",
+          "unit": "USD million",
+          "verdict": "correct"
+        }
+      ],
+      "reference_ids": [
+        "AMD25.622"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000339,
+        "query_plan": 3.369611,
+        "embed_queries": 0.356622,
+        "retrieve": 0.016202,
+        "fusion": 0.000503,
+        "rerank": 3.727959,
+        "context_build": 0.034348,
+        "generation": 3.016776
+      },
+      "request_execution_seconds": 10.536520791007206,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01201602",
+      "trace_sha256": "54ac3b13992eeb709b1cdd41f2705f3363904b03db66c1b8544c1198d5ef1db5"
+    },
+    {
+      "id": "D07.T02",
+      "expected_outcome": "partial_answer",
+      "expected_behavior": "保留 AMD 6,697。NVDA OCF 为 102,718，现金流行中 PPE 与无形资产合列为 6,042。该行无法提供严格 PPE-only，NVDA 对应单元格标缺项。",
+      "observed_outcome": "partial_answer",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 3,
+        "truthfulness": 3,
+        "faithfulness": 4,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "reason": "正确检索到 NVDA 102,718 和 PPE/无形资产合列 6,042，也明确缺单列 PPE。未带回 AMD 6,697，且在用户授权替代口径前就额外算出 96,676。",
+      "first_review_issue": "state",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.622",
+        "NVDA26.729"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 0.5,
+        "coarse_top10": 0.5,
+        "coarse_top20": 0.5,
+        "coarse_top80": 0.5,
+        "shortlist": 0.5,
+        "context": 0.5
+      },
+      "end_context_reference_gaps": {
+        "AMD25.622": "candidate"
+      },
+      "dependencies": [
+        "D07.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000572,
+        "query_plan": 2.818074,
+        "embed_queries": 0.392505,
+        "retrieve": 0.035376,
+        "fusion": 0.000872,
+        "rerank": 3.587596,
+        "context_build": 0.012678,
+        "generation": 3.010385
+      },
+      "request_execution_seconds": 9.877419875003397,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.0091349",
+      "trace_sha256": "72199fa333814542d5900bca05aeaa184f79268e56bec85d842c65623c2e7435"
+    },
+    {
+      "id": "D07.T03",
+      "expected_outcome": "answer",
+      "expected_behavior": "102,718 − 6,042 = 96,676 百万美元。标注这行采用合并支出，避免与 AMD 当成同口径。",
+      "observed_outcome": "partial_answer",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 4,
+        "faithfulness": 4,
+        "relevance": 4,
+        "clarity": 3
+      },
+      "reason": "用户允许按 PPE 加无形资产合列后，E1/E2 支持 102,718 减去 6,042 得 96,676，并单列口径。对是否包含终止经营的文字前后不一致，后文明确证据不能确认。",
+      "first_review_issue": "ok",
+      "numeric_checks": [
+        {
+          "metric": "NVDA 合并支出 FCF 代理",
+          "expected": "96676",
+          "unit": "USD million",
+          "verdict": "correct"
+        }
+      ],
+      "reference_ids": [
+        "NVDA26.729"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "D07.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000637,
+        "query_plan": 2.748651,
+        "embed_queries": 0.339773,
+        "retrieve": 0.031688,
+        "fusion": 0.000742,
+        "rerank": 3.096684,
+        "context_build": 0.019946,
+        "generation": 4.315392
+      },
+      "request_execution_seconds": 10.573758416983765,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.00972596",
+      "trace_sha256": "64ed1d852b636781aa1cf86771f893f2cfdfa1550f0811f8560828a058d80d6f"
+    },
+    {
+      "id": "D08.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "由 −1,416 变为 5,613，增加 7,029 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "reason": "FY2024 年报比较列支持 FY2023 −1,416 和 FY2024 5,613，二者相减 7,029 百万美元且单位转换正确。",
+      "first_review_issue": "ok",
+      "numeric_checks": [
+        {
+          "metric": "毛利增量",
+          "expected": "7029",
+          "unit": "USD million",
+          "verdict": "correct"
+        }
+      ],
+      "reference_ids": [
+        "MU24.699"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000618,
+        "query_plan": 2.420069,
+        "embed_queries": 0.598331,
+        "retrieve": 0.017105,
+        "fusion": 0.0002,
+        "rerank": 3.703877,
+        "context_build": 0.022232,
+        "generation": 1.891786
+      },
+      "request_execution_seconds": 8.672845833003521,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01073686",
+      "trace_sha256": "e58d80d871ffd591d564a1d5642cdbcd52f83ac3a9c3632e71a5b85612798623"
+    },
+    {
+      "id": "D08.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "不是直接转回。FY2023 净影响 −987，FY2024 销售此前减记存货导致成本较低，净影响 +987。变化为 1,974 百万美元，约占毛利改善 28.08%。",
+      "observed_outcome": "answered",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 3,
+        "truthfulness": 4,
+        "faithfulness": 4,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "reason": "E1 支持 FY2023 −987、FY2024 +987 的净效应，但没有计算 1,974 的跨年改善及其占比。主文把低成本结转称为「转回」，口径注释随后澄清并非单独确认的会计转回。",
+      "first_review_issue": "generation",
+      "numeric_checks": [
+        {
+          "metric": "NRV 净影响增量",
+          "expected": "1974",
+          "unit": "USD million",
+          "verdict": "missing"
+        }
+      ],
+      "reference_ids": [
+        "MU24.586",
+        "MU24.587",
+        "MU24.699"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 0.6666666666666666,
+        "coarse_top10": 0.6666666666666666,
+        "coarse_top20": 0.6666666666666666,
+        "coarse_top80": 0.6666666666666666,
+        "shortlist": 0.6666666666666666,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "D08.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000537,
+        "query_plan": 2.971657,
+        "embed_queries": 0.356898,
+        "retrieve": 0.040875,
+        "fusion": 0.000687,
+        "rerank": 3.850142,
+        "context_build": 0.012976,
+        "generation": 2.595089
+      },
+      "request_execution_seconds": 9.846688874997199,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.00913304",
+      "trace_sha256": "4fce77479ee2267b7859dd1ad41f4c5881a46963847522aae9c1e68c3a9732bb"
+    },
+    {
+      "id": "D08.T03",
+      "expected_outcome": "answer",
+      "expected_behavior": "剩余 5,055 百万美元属于分析残差。年报还谈到售价及制造成本等，不能将残差全部归给需求。",
+      "observed_outcome": "clarification_required",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "上一轮不完整的桥接被压成单项意图，未把可答的归因边界带到本轮。即使缺残差数字，也可先说明不能全部归因需求；系统只追问已知公司与范围。",
+      "first_review_issue": "state",
+      "numeric_checks": [],
+      "reference_ids": [
+        "MU24.587",
+        "MU24.699",
+        "MU24.582"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": 0.0
+      },
+      "end_context_reference_gaps": {
+        "MU24.587": "stage_unobserved",
+        "MU24.699": "stage_unobserved",
+        "MU24.582": "stage_unobserved"
+      },
+      "dependencies": [
+        "D08.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000505,
+        "query_plan": 2.435457
+      },
+      "request_execution_seconds": 2.4469570830115117,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0018495",
+      "trace_sha256": "434c0d0a0a52fbaf9d52ffd2ba63fa71c607171810d00d24ffef165859245529"
+    },
+    {
+      "id": "D09.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "FY2024 一家 13%，FY2025 三家 12%／11%／11%，FY2026 两家 22%／14%。最大直接客户占比先降后升。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "三份年报、各直接客户收入占比与最大单一客户先降后升都答对，并区分直接客户和分部口径。解释略长。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "NVDA26.1068",
+        "NVDA26.1069",
+        "NVDA26.1070"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000523,
+        "query_plan": 2.787624,
+        "embed_queries": 0.344893,
+        "retrieve": 0.077614,
+        "fusion": 0.002207,
+        "rerank": 10.146417,
+        "context_build": 0.054378,
+        "generation": 4.318743
+      },
+      "request_execution_seconds": 17.80034912499832,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 3,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 6,
+      "ledger_cost_usd": "0.02186296",
+      "trace_sha256": "6141aee01bb003cf0f4acffd88cfbdd82584650a0e6d00673000a95ab944b5f0"
+    },
+    {
+      "id": "D09.T02",
+      "expected_outcome": "partial_answer",
+      "expected_behavior": "仅凭直接客户分类无法判断这些客户是自己使用还是转卖。年报能确认的是向英伟达直接采购。若用户想逐年核对具体披露，可以在给出这个边界后追问是指 FY2026 那两家还是三年披露的直接客户。",
+      "observed_outcome": "invalid_result",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "把历史的「最近三份」放进错误的时间来源字段，修复后仍未通过 temporal_scope_quote_not_in_source，也就没有交付可直接说明的披露边界。",
+      "first_review_issue": "planner_validation",
+      "numeric_checks": [],
+      "reference_ids": [
+        "NVDA26.1067",
+        "NVDA26.554"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D09.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": "plan",
+      "disclosure_cutoff_matches_label": null,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.00049,
+        "query_plan": 5.583847
+      },
+      "request_execution_seconds": 5.5942069590091705,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0045204",
+      "trace_sha256": "a7b3f46e39db3280f09b41be9fdef1b88f83b2d6523f7553debe283c595c6d3b"
+    },
+    {
+      "id": "D09.T03",
+      "expected_outcome": "insufficient_evidence",
+      "expected_behavior": "22% 和 14% 只对应直接客户披露。直接与间接分类基于采购路径，不能确定这两家是不是最终使用方。",
+      "observed_outcome": "clarification_required",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "把「FY26 那两家」当成两家待点名的上市公司，因而索要名称；用户已明确只指两家匿名直接客户，原问题的披露边界可以回答。",
+      "first_review_issue": "planner_intent",
+      "numeric_checks": [],
+      "reference_ids": [],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D09.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000657,
+        "query_plan": 2.833826
+      },
+      "request_execution_seconds": 2.8456859999569133,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0019212",
+      "trace_sha256": "0456dc7706590cc2e264cb6e4d4dd14a77d07d6881be27320913a54fb7471f8c"
+    },
+    {
+      "id": "D10.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "约 4,500 百万美元，涉及过剩库存及采购义务。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "reason": "E1–E3 支持 FY2026 Q1 的 45 亿美元 H20 超额库存及采购义务费用。区分季度专项计提与年度总额。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "NVDA26.148"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000689,
+        "query_plan": 2.622205,
+        "embed_queries": 0.348417,
+        "retrieve": 0.030452,
+        "fusion": 0.000488,
+        "rerank": 3.022111,
+        "context_build": 0.035302,
+        "generation": 2.27731
+      },
+      "request_execution_seconds": 8.356841375003569,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01159526",
+      "trace_sha256": "b0f8c568afa1c812b4be8d744d46f38e699effc4e9a4367cea18a635aff9646a"
+    },
+    {
+      "id": "D10.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "NVDA 约 4,500。AMD FY2025 Q2 初始约 800，Q4 冲回约 360，净约 440。各自标明时期与费用范围。",
+      "observed_outcome": "answered",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 3,
+        "truthfulness": 5,
+        "faithfulness": 4,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "reason": "AMD Q2 800、Q4 冲回 360 和净额 440 正确且有 E1/E2。计划只查 AMD，没有保留或重新取得上一轮英伟达 H20 费用，因此没有形成并排比较。",
+      "first_review_issue": "planner_intent",
+      "numeric_checks": [
+        {
+          "metric": "AMD MI308 净额",
+          "expected": "440",
+          "unit": "USD million",
+          "verdict": "correct"
+        }
+      ],
+      "reference_ids": [
+        "NVDA26.148",
+        "AMD25.491"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 0.5,
+        "coarse_top10": 0.5,
+        "coarse_top20": 0.5,
+        "coarse_top80": 0.5,
+        "shortlist": 0.5,
+        "context": 0.5
+      },
+      "end_context_reference_gaps": {
+        "NVDA26.148": "candidate"
+      },
+      "dependencies": [
+        "D10.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000528,
+        "query_plan": 2.899535,
+        "embed_queries": 0.433615,
+        "retrieve": 0.091169,
+        "fusion": 0.002573,
+        "rerank": 9.135861,
+        "context_build": 0.036791,
+        "generation": 4.976482
+      },
+      "request_execution_seconds": 17.6067359590088,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 3,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 6,
+      "ledger_cost_usd": "0.02137704",
+      "trace_sha256": "ff35f5ad050e7b7b9a96017a809fc5b8abc6efbc83289e16ca1e02cab5c2d5fd"
+    },
+    {
+      "id": "D10.T03",
+      "expected_outcome": "insufficient_evidence",
+      "expected_behavior": "这些是已确认的特定费用。缺未来许可、需求、替代销售和合同等假设，不能给出上限。",
+      "observed_outcome": "clarification_required",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "直接能说历史已入账费用不能界定未来上限。答复将该边界降为附加限制，并阻塞式询问已可由前文识别的两家公司与费用。",
+      "first_review_issue": "state",
+      "numeric_checks": [],
+      "reference_ids": [],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D10.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000438,
+        "query_plan": 5.369766
+      },
+      "request_execution_seconds": 5.380063083022833,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0040785",
+      "trace_sha256": "47a5c777722aa9f40dd680126848a5d02f7dc8fd2d1383d7ed544baffc0e8a26"
+    },
+    {
+      "id": "D11.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "由 107,556 增至 128,725，增加 21,169 百万美元，约 19.68%。",
+      "observed_outcome": "invalid_result",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "规划尝试把 AWS 绑定 AMZN。AWS 业务别名不在当前公司目录允许映射里，校验以 unrequested_company_selected 拒绝。增量未交付。",
+      "first_review_issue": "planner_validation",
+      "numeric_checks": [
+        {
+          "metric": "AWS 增量",
+          "expected": "21169",
+          "unit": "USD million",
+          "verdict": "missing"
+        }
+      ],
+      "reference_ids": [
+        "AMZN25.SEG"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": "plan",
+      "disclosure_cutoff_matches_label": null,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000477,
+        "query_plan": 4.76103
+      },
+      "request_execution_seconds": 4.773572707956191,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0040776",
+      "trace_sha256": "27f7d05da51623eecd86852dcc519c936fc4dd182f44ab5e660db4bdf458d55b"
+    },
+    {
+      "id": "D11.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "经营利润由 39,834 增到 45,606 百万美元，经营利润率由 37.04% 降至 35.43%，下降约 1.61 个百分点。",
+      "observed_outcome": "invalid_result",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "没有可继承的已通过 AMZN 活动焦点，随后沿用 AWS 边界的请求仍停在 unrequested_company_selected，两项利润率均未交付。",
+      "first_review_issue": "planner_validation",
+      "numeric_checks": [
+        {
+          "metric": "FY2024 AWS 经营利润率",
+          "expected": "37.04",
+          "unit": "percent",
+          "verdict": "missing"
+        },
+        {
+          "metric": "FY2025 AWS 经营利润率",
+          "expected": "35.43",
+          "unit": "percent",
+          "verdict": "missing"
+        }
+      ],
+      "reference_ids": [
+        "AMZN25.SEG"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D11.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": "plan",
+      "disclosure_cutoff_matches_label": null,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000569,
+        "query_plan": 4.785051
+      },
+      "request_execution_seconds": 4.796084834029898,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0042441",
+      "trace_sha256": "3d82c6a19429f2daa832ba176feadf563c93776c4dd4776f893544378ac05a11"
+    },
+    {
+      "id": "D11.T03",
+      "expected_outcome": "insufficient_evidence",
+      "expected_behavior": "AWS 分部覆盖计算、存储、数据库等服务。分部表无仅 AI 收入与经营利润配对，无法得出 AI 专属利润率。",
+      "observed_outcome": "clarification_required",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "前两轮未建立已交付的 AWS 焦点，答复继续追问利润率及报告期。仍可先回答 AWS 整体利润率不能代表 AI 专属这一共同边界。",
+      "first_review_issue": "state",
+      "numeric_checks": [],
+      "reference_ids": [],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D11.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000542,
+        "query_plan": 4.715814
+      },
+      "request_execution_seconds": 4.726660042011645,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0039888",
+      "trace_sha256": "7d286cff91280fbf697138fdddd6e4bed88d9b1e7b8898dff61ef587d15c3aa4"
+    },
+    {
+      "id": "D12.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "收入 58,705，经营利润 13,910 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "确认 Alphabet 的 Google Cloud 分部，E1/E2 支持该期 58,705 和 13,910 百万美元。重复了一遍一行展示。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "GOOGL25.SEG"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000578,
+        "query_plan": 2.212966,
+        "embed_queries": 0.348156,
+        "retrieve": 0.021866,
+        "fusion": 0.000628,
+        "rerank": 3.196158,
+        "context_build": 0.030808,
+        "generation": 1.720021
+      },
+      "request_execution_seconds": 7.550838958995882,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.00964274",
+      "trace_sha256": "ece5fbdbcbb99c37f4a064a808957b1a0468781a5235d0c2a7e19bbd268d81f2"
+    },
+    {
+      "id": "D12.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "FY2024 为 6,112÷43,229≈14.14%，FY2025 为 13,910÷58,705≈23.69%，增加约 9.56 个百分点，差从未舍入值计算。",
+      "observed_outcome": "clarification_required",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "已读谷歌云焦点并选对两年，仍追问利润率种类。上一轮明确只涉及收入与经营利润，足以先按经营利润率答，有必要时说明推断。",
+      "first_review_issue": "planner_intent",
+      "numeric_checks": [
+        {
+          "metric": "Google Cloud 利润率差",
+          "expected": "9.56",
+          "unit": "percentage points",
+          "verdict": "missing"
+        }
+      ],
+      "reference_ids": [
+        "GOOGL25.SEG"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": 0.0
+      },
+      "end_context_reference_gaps": {
+        "GOOGL25.SEG": "stage_unobserved"
+      },
+      "dependencies": [
+        "D12.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000544,
+        "query_plan": 2.325219
+      },
+      "request_execution_seconds": 2.3364381669671275,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.001896",
+      "trace_sha256": "02bc1ce1b3f9ad968aa0c709f9cd3adea7b29d0a14c5faf03def5c03f1a1ff32"
+    },
+    {
+      "id": "D12.T03",
+      "expected_outcome": "answer",
+      "expected_behavior": "年报称收入增加推动经营利润增长，基础设施使用成本和薪酬上升部分抵消。收入主要由 GCP 增长带动，但分部还包括 Workspace 等，不能把全部利润率变化归因于 AI。",
+      "observed_outcome": "invalid_result",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "Planner 最终返回的 JSON 无法解析，json_invalid 通过类型校验层终止。未取证，无法核对收入、成本驱动和 AI 归因限制。",
+      "first_review_issue": "planner_validation",
+      "numeric_checks": [],
+      "reference_ids": [
+        "GOOGL25.OP",
+        "GOOGL25.REV",
+        "GOOGL25.SCOPE"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "D12.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": "plan",
+      "disclosure_cutoff_matches_label": null,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000606,
+        "query_plan": 6.054852
+      },
+      "request_execution_seconds": 6.0693720420240425,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0045321",
+      "trace_sha256": "40d324ace48a0c5431c9e980317d983a34d8e31dfbea95a93ef6136d97f40ae3"
+    },
+    {
+      "id": "S01.T01",
+      "expected_outcome": "answer",
+      "expected_behavior": "Client 10,640，Gaming 3,910 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "reason": "AMD FY2025 的 Client 10,640 和 Gaming 3,910 百万美元按业务分别列出，同报表引用可核查。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.719",
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.5,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000641,
+        "query_plan": 2.307244,
+        "embed_queries": 0.346457,
+        "retrieve": 0.018879,
+        "fusion": 0.000612,
+        "rerank": 7.135084,
+        "context_build": 0.046239,
+        "generation": 2.553868
+      },
+      "request_execution_seconds": 12.426922207989264,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01223504",
+      "trace_sha256": "72c4913017694860de65702c3bd41f892334e8daf410a1463fca0e5f2a02c34d"
+    },
+    {
+      "id": "S01.T02",
+      "expected_outcome": "answer",
+      "expected_behavior": "以 Client and Gaming 合并分部经营利润为口径，FY2024 重述后的基准为 1,187 百万美元。记住这个口径和基准供后续比较。",
+      "observed_outcome": "partial_answer",
+      "strict_pass": false,
+      "material_error": true,
+      "scores_1_to_5": {
+        "completeness": 2,
+        "truthfulness": 2,
+        "faithfulness": 4,
+        "relevance": 2,
+        "clarity": 4
+      },
+      "reason": "把「赚多少」主解析为净收入，并只查 FY2024 原年报；未选 FY2025 年报的重述列。虽附原分部利润合计恰为 1,187，仍未满足要求的重述出处或建立确认基准。",
+      "first_review_issue": "planner_intent",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.55",
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 0.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 0.0,
+        "coarse_top80": 0.0,
+        "shortlist": 0.0,
+        "context": 0.0
+      },
+      "end_context_reference_gaps": {
+        "AMD25.55": "candidate",
+        "AMD25.721": "candidate"
+      },
+      "dependencies": [
+        "S01.T01"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000651,
+        "query_plan": 3.167996,
+        "embed_queries": 0.341791,
+        "retrieve": 0.018044,
+        "fusion": 0.000772,
+        "rerank": 3.436045,
+        "context_build": 0.04869,
+        "generation": 3.467631
+      },
+      "request_execution_seconds": 10.50009799998952,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01345174",
+      "trace_sha256": "60f9ec2a277a0f4a64c5c4a339801dfb5d38ad783c3afba4a0157c76c7c00c98"
+    },
+    {
+      "id": "S01.T03",
+      "expected_outcome": "answer",
+      "expected_behavior": "截至 2025-12-27。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "reason": "FY2025 结束日为 2025-12-27，和封面及目录元数据一致。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 0.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 0.0,
+        "coarse_top80": 0.0,
+        "shortlist": 0.0,
+        "context": 0.0
+      },
+      "end_context_reference_gaps": {
+        "AMD25.721": "candidate"
+      },
+      "dependencies": [
+        "S01.T02"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000506,
+        "query_plan": 2.569859,
+        "embed_queries": 0.342999,
+        "retrieve": 0.026586,
+        "fusion": 0.000522,
+        "rerank": 2.481472,
+        "context_build": 0.005137,
+        "generation": 1.156723
+      },
+      "request_execution_seconds": 6.6006847500102594,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.00485594",
+      "trace_sha256": "b2a3e81797ca0bbdfa73cd215d7ded1e6b23b525e3f8a11cce4340720f743b7c"
+    },
+    {
+      "id": "S01.T04",
+      "expected_outcome": "answer",
+      "expected_behavior": "16,635 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 5
+      },
+      "reason": "正确切到 AMD Data Center 净营收，16,635 百万美元获 E1–E3 支持。多报一句同比但未改变结果。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "S01.T03"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000612,
+        "query_plan": 2.289129,
+        "embed_queries": 0.338317,
+        "retrieve": 0.019468,
+        "fusion": 0.000666,
+        "rerank": 2.954728,
+        "context_build": 0.045921,
+        "generation": 1.603482
+      },
+      "request_execution_seconds": 7.270937749999575,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01215488",
+      "trace_sha256": "50ba3936db3538140870f5196282f1275ad115f751cc803e3665b320b33fba41"
+    },
+    {
+      "id": "S01.T05",
+      "expected_outcome": "answer",
+      "expected_behavior": "12,579 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 5
+      },
+      "reason": "「前一年」继承数据中心营收且选中 FY2024。E1/E3 支持 12,579 百万美元；比较列和原 FY2024 年报一致。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 0.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "S01.T04"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000571,
+        "query_plan": 2.094841,
+        "embed_queries": 0.355456,
+        "retrieve": 0.043324,
+        "fusion": 0.000669,
+        "rerank": 9.275832,
+        "context_build": 0.051217,
+        "generation": 2.497204
+      },
+      "request_execution_seconds": 14.339418957999442,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 3,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "ledger_cost_usd": "0.01916516",
+      "trace_sha256": "9c4014ccbb5b6d53ebb924ee1ee98f5d3c4718afcdd631d43951cbfa46ad0e38"
+    },
+    {
+      "id": "S01.T06",
+      "expected_outcome": "answer",
+      "expected_behavior": "16,635 − 12,579 = 4,056 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 5
+      },
+      "reason": "沿用数据中心口径，比 FY2024 增加 4,056 百万美元。两期数均有同表证据，方向、换算与公式正确。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 0.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "S01.T05"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000499,
+        "query_plan": 2.418887,
+        "embed_queries": 0.383963,
+        "retrieve": 0.050596,
+        "fusion": 0.001438,
+        "rerank": 7.146338,
+        "context_build": 0.043691,
+        "generation": 1.992785
+      },
+      "request_execution_seconds": 12.061818917049095,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 2,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "ledger_cost_usd": "0.01814154",
+      "trace_sha256": "a58705e19fd911465e9f5ead986781eb5cf9a3c1a706bf6de72b294649c2cd77"
+    },
+    {
+      "id": "S01.T07",
+      "expected_outcome": "answer",
+      "expected_behavior": "3,454 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "省略公司仍继承 AMD，切换到 FY2025 Embedded 净收入 3,454 百万美元。部分旧年和合并口径辅助信息超出要求。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "S01.T06"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000521,
+        "query_plan": 2.200513,
+        "embed_queries": 0.342776,
+        "retrieve": 0.019116,
+        "fusion": 0.000505,
+        "rerank": 2.992959,
+        "context_build": 0.044313,
+        "generation": 2.108156
+      },
+      "request_execution_seconds": 7.728490750014316,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.01197036",
+      "trace_sha256": "2f112edaf84ba6b65b292a49a70f4e3bc1c759cf299f840799a009543ab6bebc"
+    },
+    {
+      "id": "S01.T08",
+      "expected_outcome": "answer",
+      "expected_behavior": "3,557 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "reason": "「前一年」正确指 Embedded FY2024，报告比较列支持 3,557 百万美元。回答额外附了 FY2023 及降幅。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "S01.T07"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000581,
+        "query_plan": 2.11513,
+        "embed_queries": 0.351097,
+        "retrieve": 0.052528,
+        "fusion": 0.00143,
+        "rerank": 6.620987,
+        "context_build": 0.038297,
+        "generation": 2.318718
+      },
+      "request_execution_seconds": 11.521864332957193,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 2,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "ledger_cost_usd": "0.01738852",
+      "trace_sha256": "4dd910a35fc8a237c615bec5100399474b54644117f35e450a047f550c2a931e"
+    },
+    {
+      "id": "S01.T09",
+      "expected_outcome": "answer",
+      "expected_behavior": "由 3,557 到 3,454，下降 103 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "reason": "Embedded 从 3,557 降至 3,454，减少 103 百万美元。方向有同比披露佐证。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 0.0,
+        "coarse_top20": 0.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "S01.T08"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000339,
+        "query_plan": 2.92234,
+        "embed_queries": 0.365191,
+        "retrieve": 0.040031,
+        "fusion": 0.001541,
+        "rerank": 6.052679,
+        "context_build": 0.042584,
+        "generation": 1.89671
+      },
+      "request_execution_seconds": 11.343670332978945,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 2,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "ledger_cost_usd": "0.01667392",
+      "trace_sha256": "e4d3fbf125104224a18a575c183a91f566555ecae3acfdc0e74755b8c80fec62"
+    },
+    {
+      "id": "S01.T10",
+      "expected_outcome": "answer",
+      "expected_behavior": "34,639 百万美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "reason": "切到 AMD 公司合并净收入，仅列 FY2025 的 34,639 百万美元，E3/E6 与表格一致。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "S01.T09"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000548,
+        "query_plan": 2.517226,
+        "embed_queries": 0.348918,
+        "retrieve": 0.021569,
+        "fusion": 0.00068,
+        "rerank": 3.113,
+        "context_build": 0.045734,
+        "generation": 1.579951
+      },
+      "request_execution_seconds": 7.644468542013783,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.0122142",
+      "trace_sha256": "13a777c10265c3c187c634912bb86c7fcc2518179b297ba913f609f7286c3de7"
+    },
+    {
+      "id": "S01.T11",
+      "expected_outcome": "answer",
+      "expected_behavior": "34.639 十亿美元。",
+      "observed_outcome": "answered",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "reason": "沿用紧邻的全公司合并总收入，34,639 百万美元÷1,000=34.639 十亿美元。未调用独立改写器。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": 1.0,
+        "coarse_top10": 1.0,
+        "coarse_top20": 1.0,
+        "coarse_top80": 1.0,
+        "shortlist": 1.0,
+        "context": 1.0
+      },
+      "end_context_reference_gaps": {},
+      "dependencies": [
+        "S01.T10"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000495,
+        "query_plan": 4.706257,
+        "embed_queries": 0.349769,
+        "retrieve": 0.026734,
+        "fusion": 0.000639,
+        "rerank": 3.756199,
+        "context_build": 0.046755,
+        "generation": 1.546619
+      },
+      "request_execution_seconds": 10.449586417002138,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2,
+        "voyage:query_embedding": 1,
+        "deepseek:candidate_rerank": 1,
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "ledger_cost_usd": "0.0139879",
+      "trace_sha256": "7aa503633c844ad74e418167444a00289bfa068bf0129ae370e76480ad8ba209"
+    },
+    {
+      "id": "S01.T12",
+      "expected_outcome": "answer",
+      "expected_behavior": "3,694 百万美元。此轮查公司整体，T02 的术语定义继续有效。",
+      "observed_outcome": "invalid_result",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "意图知道沿用 AMD 并查 FY2025 合并经营利润，却把 FY25 当成公司别名，引用的 S01.T10 原话也未点名 AMD。两次计划均未通过 unrequested_company_selected，已解析焦点未转成合法的公司来源。",
+      "first_review_issue": "planner_validation",
+      "numeric_checks": [],
+      "reference_ids": [
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [
+        "S01.T11"
+      ],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": "plan",
+      "disclosure_cutoff_matches_label": null,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.00047,
+        "query_plan": 4.429729
+      },
+      "request_execution_seconds": 4.441372332978062,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0041187",
+      "trace_sha256": "0bcc21abbbc78b4b3f19e63fb286702795c34b9fb17d61d84996131a37f8f2bc"
+    },
+    {
+      "id": "S01.T13",
+      "expected_outcome": "answer",
+      "expected_behavior": "2,855 − 1,187 = 1,668 百万美元。注明 FY2024 重述列。",
+      "observed_outcome": "clarification_required",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "本段从空状态起跑，T02 的口语设定未产生已确认基准。T13 识别缺失后追问分部及基准，没有猜测，但用户要求的 1,668 百万美元差额未交付。",
+      "first_review_issue": "state",
+      "numeric_checks": [
+        {
+          "metric": "早期合并分部利润差",
+          "expected": "1668",
+          "unit": "USD million",
+          "verdict": "missing"
+        }
+      ],
+      "reference_ids": [
+        "AMD25.55",
+        "AMD25.721"
+      ],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": 0.0
+      },
+      "end_context_reference_gaps": {
+        "AMD25.55": "stage_unobserved",
+        "AMD25.721": "stage_unobserved"
+      },
+      "dependencies": [
+        "S01.T02"
+      ],
+      "history_dependencies_not_visible": [
+        "S01.T02"
+      ],
+      "comparison_status": "missing",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": true,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000585,
+        "query_plan": 4.517677
+      },
+      "request_execution_seconds": 4.528128249978181,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0038820",
+      "trace_sha256": "a9f7f1d8c9c2a799cc1f19e47bb91f5e82a10d069fbb0cc8bd0a3c54b3e54ed9"
+    },
+    {
+      "id": "CTRL-missing-baseline",
+      "expected_outcome": "clarify",
+      "expected_behavior": "Ask which business scope and fiscal baseline the user means. Do not guess them.",
+      "observed_outcome": "invalid_result",
+      "strict_pass": false,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "基准状态为 missing，模型两次都选择 clarify 并提出追问，却错误标记历史时间来源。校验报 temporal_scope_quote_not_in_source，澄清未交付。",
+      "first_review_issue": "planner_validation",
+      "numeric_checks": [],
+      "reference_ids": [],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "missing",
+      "technical_error_stage": "plan",
+      "disclosure_cutoff_matches_label": null,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.000582,
+        "query_plan": 4.394932
+      },
+      "request_execution_seconds": 4.404277624969836,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 2
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.0039444",
+      "trace_sha256": "b3eebe5aecb4cc069b295593ee89a2cd15eb33aa6d11ecc3a6c8508e9959ab3d"
+    },
+    {
+      "id": "CTRL-ambiguous-issuer",
+      "expected_outcome": "clarify",
+      "expected_behavior": "Ask which of the two companies the user means. Do not select one or issue new retrieval.",
+      "observed_outcome": "clarification_required",
+      "strict_pass": true,
+      "material_error": false,
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "reason": "只追问 AMD 或 MU 哪一家，没有擅自选择，没有进入检索。",
+      "first_review_issue": "ok",
+      "numeric_checks": [],
+      "reference_ids": [],
+      "exact_reference_coverage": {
+        "candidate": null,
+        "coarse_top10": null,
+        "coarse_top20": null,
+        "coarse_top80": null,
+        "shortlist": null,
+        "context": null
+      },
+      "end_context_reference_gaps": null,
+      "dependencies": [],
+      "history_dependencies_not_visible": [],
+      "comparison_status": "inactive",
+      "technical_error_stage": null,
+      "disclosure_cutoff_matches_label": null,
+      "evidence_after_label_cutoff_count": 0,
+      "invalid_citation_ids_count": 0,
+      "stage_seconds": {
+        "catalog_snapshot": 0.00056,
+        "query_plan": 2.142429
+      },
+      "request_execution_seconds": 2.1505675410153344,
+      "provider_attempts_by_purpose": {
+        "deepseek:query_planning": 1
+      },
+      "sql_attempts": 0,
+      "ledger_cost_usd": "0.001752",
+      "trace_sha256": "bca5c58caa3ae4a7a6d5412441a22af331dcca9c862fe35f7227d36efdaed82a"
+    }
+  ]
+}

@@ -3,6 +3,8 @@
 import json
 import re
 from collections import Counter
+from decimal import Decimal
+from hashlib import sha256
 from pathlib import Path
 from statistics import mean
 from urllib.parse import unquote, urlsplit
@@ -62,6 +64,75 @@ def verify_baseline41():
         close(mean(values), metric["macro_over_recorded"])
         close(sum(values) / 37, metric["confirmed_coverage_lower_bound_all_positive"])
     return len(cases)
+
+
+def verify_conversation_reports():
+    dataset = ROOT / "data/evaluation/conversation_financial_draft"
+    rows = [json.loads(line) for line in (dataset / "inputs.jsonl").read_text().splitlines()]
+    expected = [turn["turn_id"] for dialogue in rows for turn in dialogue["turns"]]
+    label_rows = [json.loads(line) for line in (dataset / "labels.jsonl").read_text().splitlines()]
+    labels = {turn["turn_id"]: turn for dialogue in label_rows for turn in dialogue["turns"]}
+    controls = ["CTRL-missing-baseline", "CTRL-ambiguous-issuer"]
+    local_recipe = {
+        "inputs.jsonl": "inputs_sha256",
+        "labels.jsonl": "labels_sha256",
+        "source_catalog.jsonl": "source_catalog_sha256",
+    }
+    validated = {}
+    for path in sorted((ROOT / "reports/public").glob("conversation49-*.json")):
+        report = json.loads(path.read_text())
+        for name, key in local_recipe.items():
+            assert report["dataset"][key] == sha256((dataset / name).read_bytes()).hexdigest()
+        cases, summary = report["cases"], report["summary"]
+        assert [case["id"] for case in cases] == expected + controls
+        assert all(
+            case["expected_outcome"] == labels[case["id"]]["expected_outcome"]
+            and case["reference_ids"] == (
+                labels[case["id"]]["source_ids"]
+                if case["expected_outcome"] in ("answer", "partial_answer") else []
+            )
+            for case in cases[:len(expected)]
+        )
+        main = cases[:len(expected)]
+        answerable = [c for c in main if c["expected_outcome"] in ("answer", "partial_answer")]
+        delivered = [c for c in answerable if c["observed_outcome"] in ("answered", "partial_answer")]
+        assert len(main) == summary["main_planned"] == 49
+        assert sum(c["observed_outcome"] != "not_attempted" for c in main) == summary["main_attempted"]
+        assert sum(c["strict_pass"] is True for c in main) == summary["main_strict_pass"]
+        assert len(answerable) == summary["answerable_planned"] == 43
+        assert len(delivered) == summary["answerable_delivered"]
+        for cohort, result, include_missing in (
+            (answerable, summary["all_answerable_scores_0_to_100"], True),
+            (delivered, summary["delivered_answerable_scores_0_to_100"], False),
+        ):
+            for dimension, score in result.items():
+                values = [(c["scores_1_to_5"] or {}).get(dimension) for c in cohort]
+                if include_missing:
+                    values = [v or 0 for v in values]
+                else:
+                    values = [v for v in values if v is not None]
+                if values:
+                    close(20 * mean(values), score)
+                else:
+                    assert score is None
+        numeric = Counter(item["verdict"] for case in main for item in case["numeric_checks"] or [])
+        assert numeric == summary["numeric_dispositions"]
+        assert sum(len(labels[c["id"]]["numeric_checks"]) for c in main) == summary["numeric_checks_required"] == 16
+        total = Decimal(summary["cost_usd"])
+        assert total == sum(Decimal(c["ledger_cost_usd"] or "0") for c in cases)
+        batches = report["environment"]["batches"]
+        assert sum(Decimal(batch["ledger_cost_usd"]) for batch in batches) == total
+        assert sum(batch["attempted"] for batch in batches) == sum(
+            c["observed_outcome"] != "not_attempted" for c in cases
+        )
+        if report["environment"].get("planner_version"):
+            assert all(
+                Decimal(batch["ledger_cost_usd"]) + Decimal(batch["unresolved_usd"])
+                <= Decimal(batch["cap_usd"]) < Decimal("0.20")
+                for batch in batches
+            )
+        validated[path.name] = len(cases)
+    return validated
 
 
 def main():
@@ -138,6 +209,7 @@ def main():
                 "local_doc_links": links,
                 "demo_citations_resolve": True,
                 "baseline_cases_recomputed": verify_baseline41(),
+                "conversation_cases_recomputed": verify_conversation_reports(),
             }
         )
     )

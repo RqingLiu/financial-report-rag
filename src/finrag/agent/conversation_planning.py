@@ -30,7 +30,7 @@ from finrag.agent.state import (
     apply_comparison_patch,
 )
 
-VERSION = "conversation-plan-v4"
+VERSION = "conversation-plan-v5-scope"
 # Anchor vocabulary describes references to an agreement. A generic comparison or a
 # prior-period query alone does not activate a saved baseline.
 PAST = r"(?:早先|先前|之前|此前|前面|一开始|刚才|原先|事先|原来|已确认|约定|定过|saved|agreed|prior|earlier|original|previously)"
@@ -61,7 +61,10 @@ CONVERSATION_PROMPT = (
 当前是多轮会话。顶层只返回 intent、retained_result_ids、research 三个字段。上面的计划格式放进 research。
 intent 输出独立问题 question、当前意图覆盖的 tickers、事实财年 fact_years，以及可确定的 metric、business_scope、formula、unit。
 当前原话、用户本轮背景和已确认约束优先。recent_users 仅用于解析当轮引用，不是必须继续查询的公司或财年。
-普通省略优先沿用 latest_focus 的刚讨论的任务口径；明示更正覆盖旧范围。latest_focus 是先前解释，不是财务证据或确认。
+普通省略只从 latest_focus 继承本轮没有变更的字段。先辨别本轮是否切换了业务范围或指标，再解释省略。latest_focus 是先前解释，不是财务证据或确认。
+公司合并报表或公司整体总额的要求覆盖前面的分部范围。只有原话明确把合并限定在若干业务以内，才查分部合计。
+只改单位或展示时，保持上一轮对象、财年、指标、业务范围和计算口径。intent、needs 和 tasks 对业务范围必须一致。
+“利润、盈利、赚多少”对应利润指标。收入是不同指标，不能作为利润基准。无法辨别经营利润、净利润等且会改变结果时，只确认利润口径。
 pending_clarification 是本次明确关联的追问。用户回答缺项时继续此前任务；用户提出新问题时当前原话优先。
 需要从 recent_users 或 latest_focus 继承时，在 intent.history_source_turn_ids 列相应回合 ID，勿引用未使用的回合。
 comparison_status=available 时继承该已确认比较。在 intent.comparison_source_turn_id 填确认回合 ID，
@@ -72,6 +75,8 @@ comparison_status=missing 表示旧比较定义需要补充，输出 clarify，�
 纯格式且禁止新增事实的追问只使用经授权的旧结果，缺少行级结果时不得新增检索事实充当旧回答。
 明确指定保存比较基准时，保留用户要求的指标和业务范围。涉及重述时选含该事实财年重述列的后续报告或修订报告。
 目录不能决定用户要表达的口径。财报所属财年和事实财年分别填写，不自行改动输入 as_of。
+事实财年的独立报告缺失时，仍可查符合用户约束和披露截止日的报告比较列；只有用户明确限定原报告或无法安全取证时才因报表来源追问。
+追问归因或可推断范围时，原问的归因判断是本轮任务，先前的金额计算只是背景。优先交付证据允许的判断，再说明无法分解的部分。
 intent.tickers 同时覆盖保留展示和新查的公司；research.companies/tasks 只放本轮需要新检索的公司。
 retained_result_ids 只可选 eligible_results 中经应用许可、与本轮意图相符的标识。要求加一项时可以保留已核验旧结果，
 但保留不代表需要重查，也不能把旧结果当成新事实或计算输入。没有可用句柄就不声称已保留。
@@ -419,7 +424,7 @@ def plan_conversation_request(request, context, catalog, config, llm, cache_dir)
             repair_guidance=(
                 "核对历史来源和公司别名。可独立取证时保持已知公司、财年及范围，"
                 "只查能回答的部分，并列出待确认的缺项。核心歧义仍在时保留必要追问。"
-                "设定基准须核对利润/收入和原报/重述，并选择可用财报。"
+                "设定基准时，问利润或赚多少就不要选收入；确认利润定义与报告重述列。若原报告缺失但未限制报告版本，先检查可用的事实年度比较列。"
             ),
             should_cache=lambda plan: (
                 first_clarification is None or plan.research.action != "clarify"
@@ -453,7 +458,8 @@ def can_reconsider_clarification(result, request, context):
         and intent.business_scope == focus.business_scope
         and len(focus.tickers) == 1
         and intent.tickers == focus.tickers
-        and context.latest_focus_turn_id in intent.history_source_turn_ids
+        and intent.history_source_turn_ids
+        and set(intent.history_source_turn_ids) <= history_sources(context).keys()
         and set(intent.fact_years).intersection(focus.fact_years)
         and result.research.clarification_questions
         and not FORMAT_ONLY.search(request.question)

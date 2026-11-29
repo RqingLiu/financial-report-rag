@@ -225,3 +225,10 @@ Existing output directories/receipts are not overwritten. The private directory 
 The 2026-11-18 run matched 39/39 turn and 10/10 conversation behavior expectations, including five expected technical failures/cancellations; unexpected technical failures were zero. Three summary-hook events and one cached-grade probe ran. Simulated receipt estimates ($0.039) and synthetic cached list values ($0.02) are not bills or savings. Real API requests/cost were 0 / $0. [Capability receipt](../reports/public/conversation_foundation.json).
 
 Next is E0: review realistic financial dialogue labels and boundaries before semantic policy comparisons. Foundation pass rates do not choose summary versus rolling window, rewrite frequency, evidence-reuse thresholds, TopK or compression quality. The frozen financial rubrics/data and prior scores remain unchanged.
+
+
+## Financial conversations
+
+The full development cohort contains 49 turns in 13 chronological conversations, with two mandatory-clarification controls scored separately. Each run starts conversations empty. It uses actual earlier turn results and keeps references outside runtime. The five answer dimensions use all 43 answerable turns as the acceptance denominator, with zeros for no substantive delivery. Six expected evidence boundaries are scored as behaviors. Compare strict pass, numeric item checks, source integrity and material scope errors separately.
+
+[Paired report and per-turn findings](conversation-results.zh-CN.md) · [Frozen inputs, references and filings](../data/evaluation/conversation_financial_draft/README.md) · [Public result data](../reports/public/README.md).

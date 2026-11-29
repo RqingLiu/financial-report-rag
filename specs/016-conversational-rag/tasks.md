@@ -56,3 +56,8 @@
 - [x] C25–C26: Validate recent issuer provenance independently of alias recognition, isolate invalid reranker candidates, and replay the two saved failures without provider calls.
 - [x] C27–C28: Reconsider eligible factual clarifications, persist validated comparison definitions and replay 12 non-deliveries with no provider calls.
 - [x] C29–C30: Connect the localhost live conversation route to the shared research graph, verify PostgreSQL/trace replay with offline receipts, and document the unified entry and latest scored conditions.
+
+## Conversation evaluation follow-up
+
+- [x] C31–C32: Version scoped planning guidance and extend the bounded clarification check for matching visible history. Verify conflicting, unknown, and available sources offline.
+- [x] C33: Publish sanitized per-turn baseline and scoped-planner rerun results; record acceptance gaps and preserve frozen inputs. See the [paired report](../../docs/conversation-results.zh-CN.md).

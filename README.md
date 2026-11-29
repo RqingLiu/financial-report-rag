@@ -75,7 +75,17 @@ These are evidence-recall comparisons, **not answer-quality scores or concurrent
 
 ### Multi-turn answer evaluation
 
-The first live run passed **25/49** main turns and delivered answers on **31/43** answerable turns. The targeted rerun improved strict passes from **4/8 to 5/8** and passed its clarification control. The new local entry is verified with offline integration tests. [Stage results and run conditions](docs/conversation-baseline.zh-CN.md#当前入口与分阶段评测).
+The latest live rerun attempted **49/49** development turns. Strict passes moved from **25/49 to 28/49**, with substantive delivery on **36/43** answerable turns and **5/16** required numeric checks correct. Two mandatory clarification controls are scored separately.
+
+| Answer quality / 100 | Initial run | Latest run |
+| --- | ---: | ---: |
+| Completeness | 62.8 | 73.5 |
+| Truthfulness | 63.7 | 76.3 |
+| Evidence faithfulness | 67.9 | 79.5 |
+| Relevance | 56.7 | 64.2 |
+| Clarity | 63.3 | 72.1 |
+
+Scores include all 43 answerable turns, with zero credit for missing delivery. Each dimension has an 80/100 minimum and material financial or source-integrity errors block acceptance. [Per-turn report and failure analysis](docs/conversation-results.zh-CN.md) · [Machine-readable scores and stage data](reports/public/conversation49-v5.json).
 
 ### Conversation foundation checks (offline)
 
