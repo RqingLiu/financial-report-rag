@@ -1,0 +1,236 @@
+{
+  "capability_receipt_version": "foundation-v1",
+  "observations_complete": true,
+  "mode": "synthetic_fixed_receipt_closed_loop",
+  "dataset_version": "foundation-fixtures-2026-11-18",
+  "planned_conversations": 10,
+  "planned_turns": 39,
+  "attempted_turns": 39,
+  "committed_turns": 37,
+  "turn_behavior_pass": {
+    "value": 1.0,
+    "numerator": 39,
+    "denominator": 39
+  },
+  "conversation_behavior_pass": {
+    "value": 1.0,
+    "numerator": 10,
+    "denominator": 10
+  },
+  "nominal_turn_behavior_pass": {
+    "value": 1.0,
+    "numerator": 24,
+    "denominator": 24
+  },
+  "technical_failures_including_injected": 5,
+  "expected_technical_failures": 5,
+  "unexpected_technical_failures": 0,
+  "outcomes": {
+    "clarification_required": 2,
+    "answered": 28,
+    "insufficient_evidence": 4,
+    "admission_conflict": 1,
+    "runner_failure": 1,
+    "dependency_failure": 2,
+    "cancelled": 1
+  },
+  "conversations": [
+    {
+      "id": "clarify_reuse_incremental",
+      "category": "state_continuity",
+      "fault_test": false,
+      "planned_turns": 4,
+      "behavior_pass": true,
+      "technical_failures": 0
+    },
+    {
+      "id": "explicit_correction",
+      "category": "scope_authority",
+      "fault_test": false,
+      "planned_turns": 3,
+      "behavior_pass": true,
+      "technical_failures": 0
+    },
+    {
+      "id": "historical_cutoff",
+      "category": "source_boundary",
+      "fault_test": false,
+      "planned_turns": 1,
+      "behavior_pass": true,
+      "technical_failures": 0
+    },
+    {
+      "id": "stale_publication",
+      "category": "source_revalidation",
+      "fault_test": true,
+      "planned_turns": 2,
+      "behavior_pass": true,
+      "technical_failures": 0
+    },
+    {
+      "id": "deleted_source",
+      "category": "source_revalidation",
+      "fault_test": true,
+      "planned_turns": 2,
+      "behavior_pass": true,
+      "technical_failures": 0
+    },
+    {
+      "id": "boundary_and_stale_confirmation",
+      "category": "early_exit",
+      "fault_test": true,
+      "planned_turns": 4,
+      "behavior_pass": true,
+      "technical_failures": 1
+    },
+    {
+      "id": "failure_prefixes",
+      "category": "fault_accounting",
+      "fault_test": true,
+      "planned_turns": 5,
+      "behavior_pass": true,
+      "technical_failures": 3
+    },
+    {
+      "id": "long_history_summary_hooks",
+      "category": "memory_authority",
+      "fault_test": false,
+      "planned_turns": 15,
+      "behavior_pass": true,
+      "technical_failures": 0
+    },
+    {
+      "id": "invalid_summary_anchor",
+      "category": "memory_boundary",
+      "fault_test": true,
+      "planned_turns": 2,
+      "behavior_pass": true,
+      "technical_failures": 1
+    },
+    {
+      "id": "cached_grade_component",
+      "category": "cost_attribution",
+      "fault_test": false,
+      "planned_turns": 1,
+      "behavior_pass": true,
+      "technical_failures": 0
+    }
+  ],
+  "failed_checks": [],
+  "policy_versions_seen": {
+    "memory": [
+      "fixed-summary-hook:fixed-summary-v1",
+      "fixture-reference-only:1"
+    ],
+    "resolution": [
+      "declared-fixture:1"
+    ],
+    "retrieval": [
+      "fixed-boundary-receipt:1",
+      "fixture-route:1"
+    ]
+  },
+  "resources": {
+    "stage_counts": {
+      "conversation_prepare": 37,
+      "conversation_execute": 34,
+      "clarification_gate": 4,
+      "conversation_commit": 37,
+      "validate_reused_evidence": 30,
+      "gap_plan": 30,
+      "mock_retrieve": 30,
+      "conversation_context": 30,
+      "mock_answer": 30
+    },
+    "skipped_stages": {
+      "mock_retrieve": 16
+    },
+    "retrieval_sql_attempts": 0,
+    "provider_calls": 0,
+    "logical_model_calls": 0,
+    "fixture_lookup_queries": 14,
+    "summary_hook_events": 3,
+    "cached_grade_probes": 1
+  },
+  "cost": {
+    "actual_api_usd": "0",
+    "unresolved_usd": "0",
+    "simulated_receipt_usd": "0.039",
+    "cached_historical_list_usd": "0.02",
+    "provenance": {
+      "simulated_receipt_usd": "declared synthetic fixture estimates; not charged",
+      "cached_historical_list_usd": "synthetic cached receipt values; not audited bills"
+    },
+    "measured_savings": null,
+    "reason": "No matched real-model conversation/control was run"
+  },
+  "offline_wall_time": {
+    "count": 39,
+    "median_seconds": 0.01737741698161699,
+    "p95_seconds": 0.02395362500101328,
+    "interpretation": "local fixture orchestration, not production/model latency"
+  },
+  "financial_answer_rubric": null,
+  "limitations": [
+    "Synthetic infrastructure checks, not reviewed financial dialogues",
+    "Fixed routing/summary receipts do not establish semantic policy quality",
+    "No measured model/token savings"
+  ],
+  "identity": {
+    "created_at_utc": "2026-11-19T05:34:32.740471+00:00",
+    "dataset_sha256": "b3b8d8ca56e6e7a30bd649fd9d5850ebd8c5567864e24a0a384a17af94e0ae34",
+    "dataset_hash_method": "SHA256(FoundationSet.model_dump_json())",
+    "code_sha256": {
+      "src/finrag/agent/conversation.py": "c5739dd2f97531d336634631923ed96554c51f2c0ceaae187f8ee2d8941092fb",
+      "src/finrag/agent/conversation_evidence.py": "685d487347ad457b675dbbdab7be815c481519e0775353f5b891583cf0357865",
+      "src/finrag/agent/conversation_mock.py": "446cabea29cb6aeb6c90894a89eb8ba08d4c0d169b1a29a70bc47a4717596237",
+      "src/finrag/agent/state.py": "c06b584acec303dc749299d7b95879571397863da5a2ddfe5197ef0e9c47f81d",
+      "src/finrag/agent/policy.py": "7704c0017e0ef05be3299b92ea781ed147230805258b40854c631c0714ae03e3",
+      "src/finrag/serving/conversations.py": "4a33d01a3793f8c60cd57030f232ba0406892a7bcd984e4bd75dbf7f0f8565d8",
+      "src/finrag/evaluation/conversations.py": "39a91079a32ce9a94dd42e0e1a63c574e358d86b0ece07ba4ca1a7e24433f3f0",
+      "src/finrag/evaluation/conversation_fixtures.py": "504158d8680e26bfa1382a8c725a28d3c7591fb4ca4355d653d9d790158f8f6e"
+    },
+    "serving_config_sha256": "e8cfbe07c4c3b0208b75703ab0b1f46351030f400aa5a7bac8f178ebc3786679",
+    "run_policy": {
+      "max_nodes": 16,
+      "max_model_calls": 32,
+      "max_provider_calls": 64,
+      "max_sql_attempts": 192,
+      "max_schema_repairs": 1,
+      "max_sql_retries": 1,
+      "max_connect_retries": 0,
+      "deadline_seconds": 180.0,
+      "max_request_usd": "0.15",
+      "answer_headroom_usd": "0.04",
+      "fallback": "evidence_only"
+    },
+    "dependencies": {
+      "langgraph": "1.2.20",
+      "langgraph-checkpoint": "4.3.1",
+      "langgraph-checkpoint-postgres": "3.2.1",
+      "psycopg": "3.3.8",
+      "pydantic": "2.14.3"
+    },
+    "git_head": "994667e27db18cf302af7dfc8dd1c8d1d3b3f5c5",
+    "git_head_is_not_source_snapshot": true,
+    "source_mode": "synthetic_fixture_sources_only",
+    "paid_execution_enabled": false
+  },
+  "private_records_published": false,
+  "validation_receipt": {
+    "performed_separately_from_runner": true,
+    "date": "2026-11-18",
+    "full_regression": {
+      "passed": 220,
+      "failed": 0,
+      "includes": "offline and disposable PostgreSQL"
+    },
+    "offline_wheel": "passed; required modules/assets included; no credentials or raw traces",
+    "ruff": "passed",
+    "public_evidence_and_links": "passed",
+    "changed_worktree_privacy_scan": "passed",
+    "serving_config_real_ledger_source_manifest": "unchanged",
+    "financial_corpus_and_publication_snapshot": "unchanged",
+    "disposable_schema_cleanup": "verified"
+  }
+}

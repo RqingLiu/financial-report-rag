@@ -46,7 +46,10 @@ class Admission:
             raise HTTPException(429, "server_busy_retry_later")
 
 
-def create_app(config):
+def create_app(config, *, conversation_factory=None, conversation_live=False):
+    if conversation_live and conversation_factory is None:
+        raise ValueError("live_conversation_factory_required")
+
     @asynccontextmanager
     async def lifespan(app):
         try:
@@ -75,10 +78,9 @@ def create_app(config):
     static = Path(__file__).parent / "static"
     app.mount("/static", StaticFiles(directory=static), name="static")
 
-    @app.get("/", include_in_schema=False)
-    def explorer():
+    def page(name):
         return FileResponse(
-            static / "index.html",
+            static / name,
             headers={
                 "Content-Security-Policy": "default-src 'self'; style-src 'self'; script-src 'self'; "
                 "connect-src 'self'; img-src 'self' data:; "
@@ -86,6 +88,19 @@ def create_app(config):
                 "X-Content-Type-Options": "nosniff",
             },
         )
+
+    @app.get("/", include_in_schema=False)
+    def explorer():
+        return page("conversation.html" if conversation_factory else "index.html")
+
+    @app.get("/single", include_in_schema=False)
+    def single():
+        return page("index.html")
+
+    if conversation_factory:
+        from finrag.serving.conversation_api import register_conversations
+
+        register_conversations(app, gate, conversation_factory, finished, live=conversation_live)
 
     @app.get("/workflow")
     def workflow():
@@ -231,6 +246,16 @@ def create_app(config):
 
     @app.middleware("http")
     async def bounded_body(req: HTTPRequest, call_next):
+        if (
+            conversation_factory
+            and not conversation_live
+            and req.url.path in {"/query", "/query/stream"}
+        ):
+            from fastapi.responses import JSONResponse
+
+            return JSONResponse(
+                {"detail": "paid_execution_disabled_in_offline_demo"}, status_code=403
+            )
         origin = req.headers.get("origin")
         if origin and urlparse(origin).hostname not in ("127.0.0.1", "localhost", "::1"):
             from fastapi.responses import JSONResponse

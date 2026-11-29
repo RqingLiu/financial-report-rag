@@ -1,0 +1,136 @@
+"""Resolve turn-level disclosure dates and metadata-only filing questions."""
+
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+CUTOFF = re.compile(
+    r"(?<!财年)(?<!报告期)截止日|披露截止|公开截止|信息截至|资料截至|假设今天|"
+    r"\b(?:disclosure|filing|information|document)\s+(?:cutoff|cut-off|as of)\b|"
+    r"\b(?:assume|pretend) today is\b",
+    re.IGNORECASE,
+)
+DATE = re.compile(
+    r"(?<!\d)(\d{4})\s*(?:[-/]|年)\s*(\d{1,2})\s*(?:[-/]|月)\s*(\d{1,2})(?:\s*[日号])?(?!\d)"
+)
+DATE_AS_CUTOFF = re.compile(
+    rf"(?:以|把|将)\s*{DATE.pattern}\s*(?:作为|设为|为)(?:披露|公开|信息|资料)?\s*$"
+)
+DIRECTION = (
+    r"往前|向前|提前|拨早|回拨|往后|向后|推后|推迟|延后|延迟|拨晚|"
+    r"earlier|later|back(?:ward)?|forward"
+)
+CHANGE = re.compile(
+    rf"{DIRECTION}|调[到整]|改[为到成]|换[成到]|\b(?:move|shift|change|set)\b", re.IGNORECASE
+)
+NEGATION = re.compile(
+    r"不用|无需|不要|不必|别(?:再|把|将|改|调|提|推|往)|\b(?:don['’]t|do not|no need to|never)\b",
+    re.IGNORECASE,
+)
+COUNT = r"[0-9]{1,3}|[一二两三四五六七八九十]{1,3}|one|two|three"
+DELTA = re.compile(
+    rf"(?P<before>{DIRECTION})\s*(?:by\s+)?(?P<n1>{COUNT})\s*(?:天|日|days?\b)"
+    rf"|(?P<n2>{COUNT})\s*(?:天|日|days?\b)\s*(?P<after>{DIRECTION})",
+    re.IGNORECASE,
+)
+EARLIER = re.compile(r"往前|向前|提前|拨早|回拨|earlier|back", re.IGNORECASE)
+REPORT = r"(?:年报|财报|报告|10-K(?:/A)?|annual report|filing|report)"
+ELIGIBILITY = re.compile(
+    rf"(?:这份|该份|刚才那份|这|该|那)\s*{REPORT}\s*(?:到(?:那天|当天|该日|那时))?"
+    r"(?:还算数|还有效|还能用|能用|可用|可以使用|是否可用|是否已公开|已公开|已经公开)"
+    r"(?:吗|么|不)?\s*[?？。]?$"
+    rf"|(?:was|is|can (?:i|we) use)\s+(?:this|that|the previous)\s+{REPORT}"
+    r"(?:\s+(?:still\s+)?(?:available|eligible|public|published))?\s*[?。]?$",
+    re.IGNORECASE,
+)
+FINAL_CLAUSE = re.compile(r"[，,；;。.!！？?](?!\s*$)")
+
+
+@dataclass(frozen=True)
+class CutoffDecision:
+    original: date
+    effective: date
+    reason: str
+    source: str = ""
+    needs_clarification: bool = False
+
+    def trace(self):
+        return {
+            "previous_as_of": self.original.isoformat(),
+            "effective_as_of": self.effective.isoformat(),
+            "reason": self.reason,
+            "source_quote": self.source,
+            "needs_clarification": self.needs_clarification,
+        }
+
+
+def days(text):
+    if text.isascii() and text.isdigit():
+        return int(text)
+    counts = dict(zip("一二两三四五六七八九", (1, 2, 2, 3, 4, 5, 6, 7, 8, 9), strict=True))
+    counts.update(one=1, two=2, three=3)
+    parts = text.lower().split("十")
+    if len(parts) == 1:
+        return counts.get(parts[0], 0)
+    if len(parts) != 2 or any(p and p not in counts for p in parts):
+        return 0
+    tens, units = parts
+    return counts.get(tens, 1) * 10 + counts.get(units, 0)
+
+
+def resolve_cutoff(question, previous, *, locked=False):
+    changes = []
+    for clause in re.split(r"[，,；;。！？?\n]", question):
+        marker = CUTOFF.search(clause)
+        if not marker:
+            continue
+        text = clause[marker.start() :].strip()
+        explicit, relative = list(DATE.finditer(text)), list(DELTA.finditer(text))
+        if preceding := DATE_AS_CUTOFF.search(clause[: marker.start()]):
+            explicit.append(preceding)
+            text = clause[preceding.start() :].strip()
+        if (explicit or relative) and NEGATION.search(clause):
+            return CutoffDecision(previous, previous, "negated_cutoff_change", clause.strip(), True)
+        try:
+            if len(explicit) == 1 and not relative:
+                changes.append((date(*map(int, explicit[0].groups())), "explicit_date", text))
+            elif len(relative) == 1 and not explicit:
+                item = relative[0]
+                n = days(item["n1"] or item["n2"])
+                direction = item["before"] or item["after"]
+                if 1 <= n <= 366:
+                    change = -n if EARLIER.fullmatch(direction) else n
+                    changes.append((previous + timedelta(days=change), "relative_days", text))
+                else:
+                    return CutoffDecision(previous, previous, "invalid_cutoff_offset", text, True)
+            elif explicit or relative or CHANGE.search(text) or re.search(r"\d", text):
+                return CutoffDecision(previous, previous, "unresolved_cutoff_change", text, True)
+        except (ValueError, OverflowError):
+            return CutoffDecision(previous, previous, "invalid_cutoff_date", text, True)
+    if not changes:
+        return CutoffDecision(previous, previous, "conversation_default")
+    if len({value for value, _, _ in changes}) != 1:
+        return CutoffDecision(previous, previous, "conflicting_cutoff_changes", question, True)
+    value, reason, source = changes[0]
+    if locked and value != previous:
+        return CutoffDecision(previous, previous, "conflicting_current_cutoff", source, True)
+    return CutoffDecision(previous, value, reason, source)
+
+
+def is_filing_eligibility(question):
+    parts = FINAL_CLAUSE.split(question.strip())
+    if not ELIGIBILITY.fullmatch(parts[-1].strip()):
+        return False
+    for part in parts[:-1]:
+        if not part.strip():
+            continue
+        marker = CUTOFF.search(part)
+        if not marker:
+            return False
+        text = part[marker.end() :].strip()
+        if not text and DATE_AS_CUTOFF.search(part[: marker.start()]):
+            continue
+        date_change = DATE.search(text) or DELTA.search(text)
+        if not date_change or text[date_change.end() :].strip():
+            return False
+    return True

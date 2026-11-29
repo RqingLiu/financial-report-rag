@@ -132,6 +132,26 @@ def setup_receipts(monkeypatch, tmp_path, *, action="retrieve", evidence=True, f
     return request, store, Model
 
 
+def test_scope_preflight_skips_catalog_for_unrelated_standalone_request(monkeypatch, tmp_path):
+    request, store, model = setup_receipts(monkeypatch, tmp_path)
+
+    def unexpected_catalog():
+        pytest.fail("scope-only response must not read filing metadata")
+
+    store.catalog = unexpected_catalog
+    response = execute(
+        request.model_copy(update={"question": "Tell me a joke"}),
+        ServingConfig(),
+        store,
+        model(),
+        None,
+    )
+    assert response["agent"]["outcome"] == "insufficient_evidence"
+    assert response["stages"][0]["outputs"]["route"] == "scope_reply"
+    assert response["agent"]["usage"]["provider_calls"] == 0
+    assert response["plan"]["limitations"]
+
+
 def test_graph_matches_sequential_receipts_and_prompts(monkeypatch, tmp_path):
     req, store, model = setup_receipts(monkeypatch, tmp_path)
     a, b = model(), model()

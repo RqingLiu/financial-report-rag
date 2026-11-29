@@ -11,7 +11,7 @@ A SEC annual-report research application built with Python, LangGraph, PostgreSQ
 - Inspect node state changes, timings, nested calls, evidence and source-code locations in the local workflow explorer.
 - Apply shared request/cumulative budgets, bounded attempts, a cooperative deadline and cancellation.
 
-Answers use the published corpus; the agent does not browse the Web autonomously. Forecasting, valuation, autonomous evidence-retry loops and persistent conversation memory are not implemented.
+Answers use the published corpus; the agent does not browse the Web autonomously. Forecasting, valuation and autonomous evidence-retry loops are not implemented. Single-turn queries and the opt-in local conversation UI share the research graph. The conversation entry stores turns in PostgreSQL and exposes the history and source trace for each reply.
 
 ## Evaluation results
 
@@ -73,15 +73,31 @@ The early five-chunk/28-combination study reached **86% frozen-test Recall@10**,
 
 These are evidence-recall comparisons, **not answer-quality scores or concurrent A/B tests**. Each used 342 SQL searches, exact vector search, Top20/job, a Top80 reranking window, saved plans and some reused grades. Dense + LLM remains the default; the BM25 gain alone was not treated as generalization evidence. Full-pool reranking reached 71.45% with higher cost; a separate focused-query experiment reached 69.81%. Other arithmetic/answer follow-ups, regressions and ANN conditions are in [the experiment guide](docs/experiments.md) and [public experiment evidence](reports/public/experiments/README.md).
 
+### Multi-turn answer evaluation
+
+The first live run passed **25/49** main turns and delivered answers on **31/43** answerable turns. The targeted rerun improved strict passes from **4/8 to 5/8** and passed its clarification control. The new local entry is verified with offline integration tests. [Stage results and run conditions](docs/conversation-baseline.zh-CN.md#当前入口与分阶段评测).
+
+### Conversation foundation checks (offline)
+
+The F7 fixed-receipt runner exercised **10 synthetic conversations / 39 planned turns**, including a 15-turn history, clarification, correction, source changes and fault injection. Behavior contracts passed **39/39 turns and 10/10 conversations**; five expected technical failures/cancellations stayed in the denominator, with **zero unexpected technical failures**. Real provider calls/cost: **0 / $0**. The full regression suite passed **220 tests**.
+
+These are infrastructure checks, not financial answer-quality or memory-strategy scores. Simulated costs and cached-grade probes are labelled separately; measured savings and financial rubric scores are N/A. [Aggregate capability receipt](reports/public/conversation_foundation.json) · [Method, denominators and commands](docs/evaluation.md#conversation-foundation-contracts-f7).
+
 ## How requests and documents flow
+
+The request route carries the conversation ID. A new conversation starts with an empty history.
 
 ```mermaid
 flowchart TB
-  request["CLI / API / browser question"] --> adapter["serving/runtime.py: query"]
-  adapter --> runner["agent/runner.py: per-request lifecycle"]
-  runner --> catalog["catalog: retrieval/store.py"]
+  request["Question"] --> mode{"Conversation ID?"}
+  mode -->|"single turn"| runner["Shared research graph · agent/runner.py"]
+  mode -->|"conversation"| history["Load session state and recent turns · serving/conversations.py"]
+  history --> runner
+  runner --> scope["Standalone scope check · agent/scope_gate.py"]
+  scope -->|"out of scope"| done
+  scope -->|"continue"| catalog["Filing catalog: retrieval/store.py · LiveStore.catalog"]
   subgraph workflow["agent/graph.py: LangGraph StateGraph"]
-    catalog --> plan["plan: agent/planner.py + scope.py"]
+    catalog --> plan["Plan: DeepSeek intent and search tasks · agent/planner.py"]
     plan --> route{"Plan action"}
     route -->|"clarify / unavailable"| done["Return typed outcome"]
     route -->|"retrieve"| search["retrieve: retrieval/search.py"]
@@ -97,8 +113,9 @@ flowchart TB
     validation --> done
   end
   control["agent/state.py + policy.py: request state and limits"] -.-> workflow
-  done --> trace["Local trace + safe UI projection"]
-  pg[("PostgreSQL: one active schema")] --> catalog
+  done --> trace["Stream and replay the trace"]
+  done -->|"conversation"| commit["Commit the turn and state · PostgreSQL"]
+  pg[("PostgreSQL · finrag_live_ready: filings, chunks, vectors")] --> catalog
   pg --> search
   source["SEC HTML + filing metadata"] --> parse["ingestion/parse.py + chunk.py"]
   parse --> embedding["providers/voyage.py: document embeddings"]
@@ -107,6 +124,8 @@ flowchart TB
 ```
 
 `serving.cli/api → serving.runtime.query → agent.runner → agent.graph → nodes → retrieval/answering`. Ingestion publishes into PostgreSQL separately. Nodes are workflow steps, not subagents. `evaluation/` now contains only current dataset/run/scoring utilities; retired `experiments/` and archive dependencies were removed.
+
+The conversation entry reads application history through `serving/conversations.py` and prepares bounded memory in `agent/conversation.py`. The scoped research adapter uses `agent/conversation_planning.py` to resolve intent and produce search tasks in one planning operation. Reranking scores evidence after retrieval. See the [conversation foundation](#conversation-foundation-f0f7) for entry points and storage.
 
 | Package | Important files |
 | --- | --- |
@@ -225,6 +244,41 @@ The top-level historical `prompts/` folder was deleted. Active prompts live next
 
 For exact packet/export/score examples, see the [bilingual workflow](README.zh-CN.md#用已保存回答生成审核材料); each subcommand also supports `--help`.
 
+## Conversation foundation (F0–F7)
+
+The default query entry is single-turn. Enable localhost multi-turn with `--conversation-live` to use the same research graph, index and shared budget. Live turns use `finrag_conversations_live`. The separate `--conversation-mock` mode uses `finrag_conversations` and blocks provider requests.
+
+| Component | Implementation / responsibility |
+| --- | --- |
+| State | `agent/state.py`: conversation revision/owner/scope provenance, immutable original messages, explicit set/clear scope patches, pending-clarification and evidence-reference contracts |
+| Policy ports | `agent/conversation.py`: versioned `MemoryView`, `Resolution`, `RetrievalDecision`; raw message, standalone question and actual search queries stay separate |
+| Persistence | `serving/conversations.py`: three application tables in `finrag_conversations`; ordered, paginated history and atomic terminal commits. Separate checkpoint-owned tables hold IDs/progress only |
+| Workflow | Durable admission → compact ConversationGraph `prepare → execute_turn` → one terminal commit. `ExistingTurnExecutor` passes a prevalidated plan or scoped conversation context to the inner TurnGraph with shared trace and run control |
+| Recovery | Same idempotency key/payload returns the existing receipt; a changed payload, stale revision or second active turn is rejected. Completed history survives restart. Interrupted execution requires explicit operator handling; unknown billing blocks new turns until reconciled, and checkpoints never auto-replay calls |
+
+Setup is explicit; web startup performs no conversation DDL. Use the active Python environment:
+
+```bash
+python -m finrag.serving.cli conversation-db --live --action setup
+python -m finrag.serving.cli serve --conversation-live --port 8001
+
+python -m finrag.serving.cli conversation-db --action plan     # read-only, no DDL
+python -m finrag.serving.cli conversation-db --action setup    # explicit schema/checkpointer setup
+python -m finrag.serving.cli conversation-db --action inspect  # actual schema/migration versions
+python -m pytest tests/test_conversation_state.py -q
+# Run the free mock UI; no real model/client construction:
+python -m finrag.serving.cli serve --port 8001 --conversation-mock
+FINRAG_CONVERSATION_INTEGRATION=1 python -m pytest tests/test_conversation_repository.py -q
+```
+
+Database tests create/drop only their UUID-named disposable schemas, prohibit provider HTTP, and use temporary simulated ledgers. They cover subprocess restart, isolation, concurrent duplicate submission, transaction rollback, lease fencing, cancellation/deadline, unknown billing and commit failure. The default application schema is explicitly initialized locally. Browser demo conversations use synthetic messages only; private turn traces stay under ignored `logs/conversations/`. PostgreSQL checkpointer `3.2.1` and pool `3.3.1` are additive pinned dependencies; existing LangGraph/checkpoint/psycopg versions are unchanged.
+
+F4–F6 now include pending clarification confirmation/correction/topic-switch handling, deterministic source identity/hash/span/date/scope checks, bounded gap/merge/citation ports, local ownership/admission/cancel/SSE endpoints and a conversation UI. Semantic relevance and routing remain declared fixtures; actual memory compression/rewrite/retrieval policies remain future experiments. No model, compression policy, TopK or retrieval/generation default is selected by these fixtures. Open `http://127.0.0.1:8001/` and choose **运行四轮示例**: clarification → FY2024 confirmation/retrieval → evidence-only formatting → FY2025 gap retrieval. Step tabs show actual input/output/state, time and source locations; skipped retrieval is explicit. Reload/replay are reads, never a new execution. Only the declared synthetic scenarios are supported; other input reports the mock boundary. This does not measure financial-answer quality or real cost savings.
+
+`serving/conversation_api.py` owns browser-owner cookies, bounded create/list/history/turn/stream/cancel endpoints and private trace reads. `agent/conversation_evidence.py` owns source validity, gap bounds and citation remapping; its read-only `PublishedSourceReader` adapter targets LiveStore but is not enabled in the mock page. `agent/conversation_mock.py` contains the labelled fixture receipts. `static/conversation.html`, `css/conversation.css` and `js/conversation.js` reuse the existing UI DOM/SSE utilities.
+
+See [spec and acceptance tasks](specs/016-conversational-rag/tasks.md).
+
 ## Validation and next steps
 
 ```bash
@@ -238,7 +292,7 @@ python -m finrag.evaluation check-data
 FINRAG_INTEGRATION=1 python -m pytest tests/test_serving_database.py -q
 ```
 
-The [33-case pilot](data/evaluation/pilot/README.md) includes canonical/raw-mock pairs, boundaries and clarification continuations. These provide development regressions, not a measured natural-query or independent holdout score. Next priorities are planner report-versus-fact-period handling, numeric units/actual periods, unsupported missing-data claims, and Top80/context losses under fixed budgets. Preserve passing controls and compare final-answer rubric scores after any separately authorized real run. The temporal-scope/UI changes have offline coverage; they have no new 41-case quality score.
+The [33-case pilot](data/evaluation/pilot/README.md) includes canonical/raw-mock pairs, boundaries and clarification continuations. These provide development regressions, not a measured natural-query or independent holdout score. Next priorities are planner report-versus-fact-period handling, numeric units/actual periods, unsupported missing-data claims, and Top80/context losses under fixed budgets. Preserve passing controls and compare final-answer rubric scores after any separately authorized real run. The temporal-scope/UI changes have offline coverage; they have no new 41-case quality score. [Conversational RAG spec](specs/016-conversational-rag/spec.md) and [implementation/evaluation plan](specs/016-conversational-rag/plan.md) cover persistent memory, evidence reuse, incremental retrieval, clarification recovery and cost-controlled ablations; F0–F6 storage/state/orchestration and the conversation UI/API are implemented and tested offline; semantic memory/rewrite/reuse policy selection remains planned.
 
 [Architecture](docs/architecture.md) · [Ingestion](docs/data-and-ingestion.md) · [Evaluation methods](docs/evaluation.md) · [Workflow explorer](docs/trace-explorer.md)
 

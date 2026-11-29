@@ -66,7 +66,7 @@
 | `agent/runner.py:execute` | 组装RunContext，绑定共享控制，调用`build_graph().invoke(...)`，统一返回/失败/证据兜底 | 不逐段手写检索或精排算法，也不定义图的边 |
 | `agent/graph.py:build_graph` | 注册10个节点、定义边和条件路由；`wrap`记录节点执行并统一处理异常 | 不承载SQL、打分或生成prompt |
 | `agent/nodes.py` | 每个node的输入输出适配，调用已有planner/retrieval/answering模块，写业务状态与trace | 不另建一套检索算法 |
-| `agent/state.py` | `RunState`业务数据；`RunContext`活依赖；`Outcome`终态 | 不保存跨请求长期记忆 |
+| `agent/state.py` | `RunState`单轮业务数据、`RunContext`活依赖、`Outcome`终态；另有会话/回合/范围/证据引用持久化契约 | 不把客户端、候选或费用控制器存入 checkpoint |
 | `agent/policy.py` | 全请求节点/模型/provider/SQL次数、deadline、取消和金额预留协作 | 不定义下一节点；唯一持久金额账本仍由`providers/llm.py`管理 |
 
 当前是**有planner的有界workflow**：图结构由代码预先定义，LLM决定取证需求、查询文本和限定范围。不是让LLM每轮任意选择工具的ReAct，也不是多Agent；`Plan.tasks`是检索任务参数，不会动态生成新的LangGraph节点。
@@ -175,3 +175,27 @@ serving.cli / serving.api
 `README.zh-CN.md` 的“scripts 里每个文件是什么”列出全部六个脚本、输入输出、命令和费用。它们是两个仍在用的数据配方、manifest 入库、只读 SQL 检查、暂存区安全扫描和公开结果校验。旧实验驱动、synthetic benchmark、vendor 树检索、prompts 和整个 archive 已删除；当前运行和测试不依赖它们。
 
 2026-11-12：Workflow Explorer直接使用实际图定义；每个新node记录白名单State前后变化，node与stage事件分别投影。旧trace仅展示当时记录，不重建历史。目录整理保留现有Python业务分层，删除被模块化前端替换的旧app.js/style.css，无新增archive。
+
+## 会话基础设施（默认关闭，仅离线）
+
+| 文件 | 入口与调用关系 |
+| --- | --- |
+| `agent/conversation.py` | `ConversationCoordinator.submit` → DB 受理 → ConversationGraph（prepare / execute_turn）→ DB 原子完成；MemoryView/Resolution/RetrievalDecision 为可替换策略契约。`ExistingTurnExecutor` 调用 runner，并共享同一个 Trace/RunControl |
+| `agent/runner.py`、`agent/nodes.py` | 内部可信调用可传 prepared_plan；catalog 后再次校验，跳过重复 planner。`finalize=False` 将终态交给会话层；旧单轮入口保持原行为 |
+| `serving/conversations.py` | `ConversationRepository`：显式 setup/inspect、create/get/history、admit/complete、operator interrupt；相同请求不重复执行、CAS 版本与进行中约束、未知费用阻断 |
+| `agent/state.py` | 区分 durable Conversation/ConversationTurn/EvidenceRef 与 ephemeral RunState/RunContext；显式 ScopePatch 支持设置和清空，保留来源回合 |
+| `tests/test_conversation_state.py` | 无数据库：契约、范围 patch、可信计划交接与原校验复用 |
+| `tests/test_conversation_repository.py` | 显式开启的真实临时 PostgreSQL：重启/隔离/并发/防重/回滚/故障测试；无模型 HTTP |
+
+操作命令及 F4+ 边界见 [README](../README.zh-CN.md#多轮会话基础设施f0f7)。会话对话/改写不会进入财报向量索引；默认页面仍使用原单轮入口；显式 `serve --conversation-mock` 开启离线会话页面。
+
+F4–F6 增量：`agent/conversation_evidence.py` 处理引用校验/缺项/合并契约，`agent/conversation_mock.py` 提供声明的合成资料与离线策略，`serving/conversation_api.py` 注册会话端点及私有 trace 存取。前端入口为 `static/conversation.html` 与 `js/conversation.js`，通过共享 `transport.js` 接收真实 SSE 阶段事件；`css/conversation.css` 复用原视觉样式。API 创建/列表/历史/回合/取消分别对应 Repository 的 create/list/history/turn，执行通过 coordinator.submit。测试入口是 `tests/test_conversation_api.py`（临时 PostgreSQL 与 HTTP）和 `tests/test_conversation_evidence.py`（纯离线源文/合并契约）。
+
+### F7 多轮实验入口
+
+- `evaluation/conversation_fixtures.py`：类型化的可见输入、当前环境回执、summary/cache 探针及离线端口；不接收 expected 标签或未来回合。
+- `evaluation/conversations.py`：按序执行、逐轮与逐会话分母、判定、资源事件、私有 trace/报告和脱敏聚合回执。入口：`python -m finrag.evaluation conversations --output reports/current/conversation_foundation_example`。
+- `data/evaluation/conversation_foundation/`：合成基础设施场景及字段说明；不是真实财报 Golden 数据。
+- `tests/test_conversation_evaluation.py`：缺失/重复结果、标签隔离、摘要锚点、费用守卫、故障及报告回归；PostgreSQL 项需显式开启集成开关。
+
+该入口只使用自身新建并清理的临时 schema，不修改演示页面的会话或财报库；报告路径与运行方法见 [评测说明](evaluation.md#conversation-foundation-contracts-f7)。

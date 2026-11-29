@@ -56,6 +56,7 @@ def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
             "event": event,
             "scores": priorities if priorities is not None else grades,
         }
+    shortlist = [h for h in shortlist if h.chunk.id in grades]
     with trace.stage(
         "context_build",
         {

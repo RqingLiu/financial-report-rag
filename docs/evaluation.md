@@ -192,3 +192,36 @@ The full historical archive has been deleted. Compact answers/evidence and compa
 The batch runner now calls the same `serving.runtime.query` lifecycle as CLI/API; it no longer wraps models in a separate signal deadline. Each result records effective `agent.usage.policy`, provider/search/repair counters, cost reservations, terminal outcome and setup-through-cleanup `duration_seconds`. Historical traces keep unknown fields unknown. Bad-case review must distinguish invalid output, budget/deadline/cancel stops and dependency failure from unsupported disclosure.
 
 An explicitly authorized `--batch-usd` adds a cap in the **same persistent ledger**. Its identity is tied to the output directory; resume counts prior known spend and unknown reservations and rejects a changed batch limit. Existing manifests require a new output directory if code/config identity changed. This flag does not raise the cumulative stop or authorize a paid run. See [execution policy](rag-agent-refactor.md#6-orchestrator与执行策略). The offline tests use temporary ledgers and MockTransport; they measure controls, not answer quality.
+
+## Conversation foundation contracts (F7)
+
+This is an offline infrastructure suite, separate from the 41-case financial baseline and future reviewed multi-turn financial dialogues. `data/evaluation/conversation_foundation/fixtures.json` contains 10 synthetic dialogues / 39 turns. Current stimuli and fixed source/route/summary receipts are input-side data; `expected` is used only after execution. The runner uses actual committed predecessors, never substitutes a gold assistant answer and never supplies future turns to a port. Runtime paid calls are disabled, including during port construction/configuration.
+
+| Measure | Calculation / interpretation |
+| --- | --- |
+| Turn behavior pass | Turns passing all specified checks / all planned turns; missing/unrun results fail |
+| Conversation behavior pass | Dialogues in which every planned turn passes / all planned dialogues |
+| Nominal behavior pass | Same turn calculation restricted to dialogues not tagged as fault tests; reported alongside the all-turn metric |
+| Attempted / committed | Runner attempts and terminal repository commits; commit is not necessarily an answer (clarification, cancellation and errors can be committed) |
+| Technical failures | Actual technical/admission/runner failures; expected failures are distinguished from unexpected ones, never dropped |
+| Source/scope/gap checks | Compare observed confirmed years, pending state, evidence years, rejection reasons, actual fixture lookup count and forbidden assertions; not an LLM Judge or accounting audit |
+| Memory hook | Validate anchors against actual prior committed turns, bound injected characters, expose old anchors plus recent actual outputs; does not test a summarizer model |
+| Resource events | Recorded stages/skips/timing, per-turn controls and summary/cache events. Fixture lookups are not pgvector/embedding calls |
+| Cost | Actual settled/held usage separate from declared simulated costs and synthetic cached receipt values; measured savings N/A |
+
+All planned turns/conversations remain in the denominators. Duplicate/unknown result keys are rejected. Missing observations produce unknown actual cost; nonzero provider usage or unresolved billing rejects an offline capability summary. Zero denominators are N/A. Wall-time median/p95 describes local fixture orchestration, not model latency or a load SLO. A financial whole-answer rubric remains N/A for these synthetic fixed answers.
+
+```bash
+# Run a new private report; the command creates/cleans only its own disposable DB schema.
+python -m finrag.evaluation conversations --output reports/current/conversation_foundation_example
+# Optional public export uses an allowlist; choose a new file under reports/public.
+python -m finrag.evaluation conversations --output reports/current/conversation_foundation_export --public-receipt reports/public/new_conversation_receipt.json
+# Pure unit checks run without PostgreSQL; explicitly enable the integrated checks:
+FINRAG_CONVERSATION_INTEGRATION=1 python -m pytest tests/test_conversation_evaluation.py -q
+```
+
+Existing output directories/receipts are not overwritten. The private directory contains `manifest.json` (canonical dataset/code/config/dependency identities), `turns.jsonl` (checks, actual outcomes, expected behavior, resource receipts and trace hashes), `summary.json`, `report.md` and per-turn `traces/`. The report links recorded technical-failure traces; missing traces stay marked unavailable, with no automatic replay. The public export contains aggregates/identities only, with no raw messages, answers, owner IDs or traces.
+
+The 2026-11-18 run matched 39/39 turn and 10/10 conversation behavior expectations, including five expected technical failures/cancellations; unexpected technical failures were zero. Three summary-hook events and one cached-grade probe ran. Simulated receipt estimates ($0.039) and synthetic cached list values ($0.02) are not bills or savings. Real API requests/cost were 0 / $0. [Capability receipt](../reports/public/conversation_foundation.json).
+
+Next is E0: review realistic financial dialogue labels and boundaries before semantic policy comparisons. Foundation pass rates do not choose summary versus rolling window, rewrite frequency, evidence-reuse thresholds, TopK or compression quality. The frozen financial rubrics/data and prior scores remain unchanged.

@@ -15,6 +15,29 @@ EXCLUDE = re.compile(
 )
 
 
+FACT_YEAR = re.compile(
+    r"(?<![A-Za-z0-9_])(?:FY|fiscal\s+year|财年)\s*(20\d{2}|\d{2})(?!\d)"
+    r"|(?<![0-9])(20\d{2})\s*财年",
+    re.IGNORECASE,
+)
+
+
+def explicit_fiscal_years(text):
+    """Conservative fact-FY anchors from the current user text."""
+    years = set()
+    for match in FACT_YEAR.finditer(text):
+        named_report = re.match(
+            r"\s*(?:的\s*)?(?:年报|年度报告|10-K|annual\s+report|report\b)",
+            text[match.end() :],
+            re.IGNORECASE,
+        )
+        if named_report or EXCLUDE.search(text[: match.start()]):
+            continue
+        raw = match[1] or match[2]
+        years.add(int(raw) + (2000 if len(raw) == 2 else 0))
+    return years
+
+
 def alias_spans(text, companies):
     spans = []
     for ticker, row in companies.items():

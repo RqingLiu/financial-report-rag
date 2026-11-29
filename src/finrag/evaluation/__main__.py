@@ -11,6 +11,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
     for name, help_text in {
+        "conversation-live": "Preflight or explicitly run the scoped conversation benchmark",
+        "conversation-stages": "Diagnose saved conversational traces and export review packets",
+        "conversation-replay": "Compare fixed financial prefixes and local source receipts offline",
+        "conversations": "Run synthetic conversation contracts on disposable PostgreSQL; no providers",
         "run": "Run query-only cases through the live engine; uncached calls may cost money",
         "validate-set": "Validate an accepted dataset without DB or providers",
         "diagnose": "Analyze saved traces and imported judgments without providers",
@@ -26,6 +30,26 @@ def main():
     data.add_argument("--dataset", choices=["compound", "intents", "all"], default="all")
     subs.add_parser("build-intents", help="Rebuild the unfrozen intent draft; no API calls")
     args, rest = parser.parse_known_args()
+    if args.command == "conversation-live":
+        from finrag.evaluation.conversation_live import main as conversation_live
+
+        conversation_live(rest)
+        return
+    if args.command == "conversation-stages":
+        from finrag.evaluation.conversation_stages import main as conversation_stages
+
+        conversation_stages(rest)
+        return
+    if args.command == "conversation-replay":
+        from finrag.evaluation.conversation_replay import main as replay
+
+        replay(rest)
+        return
+    if args.command == "conversations":
+        from finrag.evaluation.conversations import main as conversations
+
+        conversations(rest)
+        return
     if args.command in ("check-data", "build-intents"):
         if rest:
             parser.error("unrecognized arguments: " + " ".join(rest))

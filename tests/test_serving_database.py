@@ -231,6 +231,12 @@ def test_langgraph_matches_reference_with_real_sql_and_context(fixture, tmp_path
         "companies": [{"ticker": "NEWCO", "source_mention": "NEWCO", "report_years": [2024]}],
         "period_basis": "report_fy",
         "period_interpretation": "report FY",
+        "temporal_scope": {
+            "analysis_period": "FY2024",
+            "source": "user_question",
+            "source_quote": "FY2024",
+            "rationale": "Use the explicit user report year",
+        },
         "needs": [{"id": "n1", "description": "revenue", "source_quote": "revenue"}],
         "tasks": [
             {
@@ -289,3 +295,44 @@ def test_langgraph_matches_reference_with_real_sql_and_context(fixture, tmp_path
     for key in ("plan", "runtime_evidence", "generation"):
         assert old[key] == new[key]
     assert old["retrieval"]["final_hits"] == new["retrieval"]["final_hits"]
+
+
+def test_published_conversation_source_adapter_reads_current_block_and_chunk(fixture):
+    from datetime import date
+
+    from finrag.agent.conversation_evidence import PublishedSourceReader, validate_reference
+    from finrag.agent.planner import ConfirmedContext
+    from finrag.agent.state import EvidenceRef
+    from finrag.core.files import digest
+
+    filing, block, chunk = record(fixture)
+    filing.sha256 = "a" * 64
+    fixture.publish(filing, [block], [chunk], [[1, 0, 0, 0]])
+    ref = EvidenceRef(
+        id="E1",
+        source_turn_id="test",
+        document_id=filing.id,
+        accession=filing.accession,
+        document_hash=filing.sha256,
+        publication_id=fixture.publication(filing.id)["signature"],
+        filed_at=filing.filed_at,
+        block_id=block.id,
+        chunk_id=chunk.id,
+        start=0,
+        end=len(block.text),
+        report_fy=filing.fiscal_year,
+        quote_hash=digest(block.text),
+    )
+    reader = PublishedSourceReader(fixture)
+    source = reader.read(ref)
+    assert source.text == block.text
+    scope = ConfirmedContext(ticker=filing.ticker, report_years=[filing.fiscal_year])
+    assert validate_reference(ref, source, scope, date(2026, 11, 16), relevant=True)["accepted"]
+    assert reader.read(ref.model_copy(update={"block_id": "missing"})) is None
+    assert not validate_reference(
+        ref.model_copy(update={"chunk_id": "missing"}),
+        reader.read(ref.model_copy(update={"chunk_id": "missing"})),
+        scope,
+        date(2026, 11, 16),
+        relevant=True,
+    )["accepted"]

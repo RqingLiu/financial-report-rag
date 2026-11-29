@@ -11,7 +11,7 @@
 - 在本地工作台查看节点 State 变化、耗时、内部调用、证据和代码位置。
 - 统一请求/累计预算、attempts、协作式 deadline 与取消控制。
 
-答案只使用已发布的资料库，Agent 不会自主上网。预测、估值、自动补查循环和持久多轮记忆尚未实现。
+答案只使用已发布的资料库，Agent 不会自主上网。预测、估值和自动补查循环尚未实现。会话存储、澄清/证据处理和离线多轮页面已提供，通过显式启动参数开启；默认查询 API/页面仍按单轮运行。
 
 ## 评测与实验结果
 
@@ -73,15 +73,31 @@
 
 这些是**证据召回对照，不是答案质量或同期 A/B 实验**。各组使用 342 次 SQL、精确向量检索、每 job Top20、Top80 精排窗口、保存的计划和部分复用评分。默认仍为 Dense + LLM，没有仅凭 BM25 的局部分数就认定泛化收益。全候选精排达到 71.45%，但成本更高；另一次聚焦查询实验达到 69.81%。其他答案/算术跟进、退步及 ANN 条件见[实验说明](docs/experiments.md)和[公开实验依据](reports/public/experiments/README.md)。
 
+### 多轮端到端评测
+
+首轮 49 个真实主测回合严格通过 **25/49（51.0%）**，可答轮交付 **31/43（72.1%）**。9 轮定向复测的 8 个主测回合严格通过 **4/8 → 5/8**，必要澄清对照 **0/1 → 1/1**。当前本机多轮入口已通过离线集成验证。[逐阶段结果与回归边界](docs/conversation-baseline.zh-CN.md#当前入口与分阶段评测)。
+
+### 多轮基础设施验证（离线）
+
+F7 固定回执 runner 按顺序执行 **10 组、39 轮合成场景**，包含 15 轮长历史、澄清、范围修正、来源变化和故障注入。预期行为检查通过 **39/39 轮、10/10 组**；5 次预设技术失败或取消仍保留在分母中，**意外技术失败为 0**。真实 API 调用和费用为 **0 / $0**，完整回归 **220 项通过**。
+
+这是框架行为验证，不是财务回答正确率或记忆策略成绩。模拟费用、缓存精排探针另列，真实费用节省与财务 rubric 暂无评分。[聚合能力回执](reports/public/conversation_foundation.json) · [指标计算与运行命令](docs/evaluation.md#conversation-foundation-contracts-f7)。
+
 ## 代码如何串起来
+
+是否带会话 ID 由请求入口决定。新会话的第一条消息也属于多轮入口，只是还没有历史。
 
 ```mermaid
 flowchart TB
-  request["CLI / API / browser question"] --> adapter["serving/runtime.py: query"]
-  adapter --> runner["agent/runner.py: per-request lifecycle"]
-  runner --> catalog["catalog: retrieval/store.py"]
+  request["问题"] --> mode{"有会话 ID？"}
+  mode -->|"单轮"| runner["共享问答图 · agent/runner.py"]
+  mode -->|"多轮"| history["加载会话与最近已提交历史 · serving/conversations.py"]
+  history --> runner
+  runner --> scope["明确无关？ · agent/scope_gate.py"]
+  scope -->|"是"| done
+  scope -->|"否则"| catalog["财报目录：retrieval/store.py · LiveStore.catalog"]
   subgraph workflow["agent/graph.py: LangGraph StateGraph"]
-    catalog --> plan["plan: agent/planner.py + scope.py"]
+    catalog --> plan["plan：DeepSeek 理解、拆解与检索词 · agent/planner.py"]
     plan --> route{"Plan action"}
     route -->|"clarify / unavailable"| done["Return typed outcome"]
     route -->|"retrieve"| search["retrieve: retrieval/search.py"]
@@ -97,8 +113,9 @@ flowchart TB
     validation --> done
   end
   control["agent/state.py + policy.py: request state and limits"] -.-> workflow
-  done --> trace["Local trace + safe UI projection"]
-  pg[("PostgreSQL: one active schema")] --> catalog
+  done --> trace["流式 Trace 与回放"]
+  done -->|"多轮"| commit["保存回答和状态 · PostgreSQL"]
+  pg[("PostgreSQL · finrag_live_ready：财报、文本块和向量")] --> catalog
   pg --> search
   source["SEC HTML + filing metadata"] --> parse["ingestion/parse.py + chunk.py"]
   parse --> embedding["providers/voyage.py: document embeddings"]
@@ -107,6 +124,8 @@ flowchart TB
 ```
 
 `serving.cli/api → serving.runtime.query → agent.runner → agent.graph → nodes → retrieval/answering`。入库单独运行，通过 PostgreSQL 连接到问答流程；一个图节点可包含多次 SQL/模型 span，不是每个文件一个 Agent。
+
+多轮入口从 `serving/conversations.py` 的应用表读取会话与历史，再通过 `agent/conversation.py` 构造记忆输入。使用多轮研究适配器时，`agent/conversation_planning.py` 在一次规划中生成独立意图与检索计划。精排从检索候选中选证据。运行入口和存储边界见[多轮会话基础设施](#多轮会话基础设施f0f7)。
 
 | 包 | 主要文件 / 入口 |
 | --- | --- |
@@ -250,6 +269,35 @@ python -m finrag.evaluation score --packets reports/current/review/packets.json 
 
 导出不替你生成 Judge 判定。判定必须符合 packet/rubric hash 与来源摘录校验，人工校准仍是必要步骤；引用 ID 存在不代表支持主张。
 
+## 多轮会话基础设施（F0–F7）
+
+默认查询入口是单轮。`--conversation-live` 启用本机真实多轮，沿用单轮的模型、财报索引和共享账本。`--conversation-mock` 启用零费用演示。真实历史写入独立的 `finrag_conversations_live`，Mock 使用 `finrag_conversations`。
+
+| 组件 | 文件与职责 |
+| --- | --- |
+| 状态契约 | `agent/state.py`：会话归属、版本、范围及来源，原始消息、显式 set/clear 范围变更，待澄清事项与证据引用 |
+| 策略接口 | `agent/conversation.py`：带版本的 MemoryView、Resolution、RetrievalDecision；分别保留原始问题、独立问题与实际检索词，多轮研究入口选择近期历史与已确认状态 |
+| 持久化 | `serving/conversations.py`：独立 `finrag_conversations` schema，三个应用表；有序分页历史、原子提交。checkpointer 自有表只保存 ID 和进度 |
+| 编排 | 数据库受理 → ConversationGraph 的 prepare → execute_turn → 统一终态提交；ExistingTurnExecutor 可将预验证计划或会话规划上下文交给原有 TurnGraph |
+| 防重与恢复 | 相同 key/请求返回已有记录；同 key 不同内容、旧版本或同会话第二个进行中请求会被拒绝。重启可读取已提交状态；中断请求需显式处理，不自动重放。费用不明时阻止后续请求，等待核对 |
+
+不会在启动 Web 服务时自动建表。使用当前 Python 环境运行：
+
+```bash
+python -m finrag.serving.cli conversation-db --live --action setup
+python -m finrag.serving.cli serve --conversation-live --port 8001
+
+python -m finrag.serving.cli conversation-db --action plan     # 只读，不执行 DDL
+python -m finrag.serving.cli conversation-db --action setup    # 显式初始化
+python -m finrag.serving.cli conversation-db --action inspect  # 读回真实版本
+python -m pytest tests/test_conversation_state.py -q
+FINRAG_CONVERSATION_INTEGRATION=1 python -m pytest tests/test_conversation_repository.py -q
+```
+
+数据库测试只新建和删除自身 UUID 命名的临时 schema，禁止 provider HTTP，费用故障使用临时模拟账本。覆盖新进程恢复、隔离、并发重复提交、事务回滚、旧 worker 防护、取消/超时、未知费用和提交失败。已显式初始化本地默认应用 schema；浏览器演示只写入合成会话。每轮私有 trace 位于被 Git 忽略的 `logs/conversations/`。新增固定依赖 checkpointer 3.2.1 / pool 3.3.1，原 LangGraph、checkpoint core 和 psycopg 版本不变。
+
+F4–F6 已接通澄清确认/修正/话题切换、证据版本/哈希/字符位置/日期/范围校验、缺项任务和引用重编号，以及本地会话 API/页面。相关性与路由仍由声明的 Mock 场景提供；真实策略选择、记忆压缩和自然语言改写需要后续实验。本轮不改变检索/生成策略、TopK、模型或真实费用账本。[规格与验收任务](specs/016-conversational-rag/tasks.md)。
+
 ## 验证与下一步
 
 ```bash
@@ -263,7 +311,7 @@ python -m finrag.evaluation check-data
 FINRAG_INTEGRATION=1 python -m pytest tests/test_serving_database.py -q
 ```
 
-[33 条 pilot](data/evaluation/pilot/README.md)包含规范/口语 Mock 配对、边界与澄清后续，可作开发回归，尚无自然用户输入或独立 holdout 成绩。下一步优先处理报告/事实期间误拦、数字单位与实际期间、假缺项判断，以及固定预算下的 Top80/context 损失；保留成功对照，另行授权实跑后用同一 rubric 比较最终答案。时间范围/UI 修改已做离线验证，没有新的 41 题质量分数。
+[33 条 pilot](data/evaluation/pilot/README.md)包含规范/口语 Mock 配对、边界与澄清后续，可作开发回归，尚无自然用户输入或独立 holdout 成绩。下一步优先处理报告/事实期间误拦、数字单位与实际期间、假缺项判断，以及固定预算下的 Top80/context 损失；保留成功对照，另行授权实跑后用同一 rubric 比较最终答案。时间范围/UI 修改已做离线验证，没有新的 41 题质量分数。[多轮对话规格](specs/016-conversational-rag/spec.md)与[实施/评测计划](specs/016-conversational-rag/plan.md)已整理，涵盖会话记忆、证据复用、增量检索、澄清恢复及成本对照；F0–F6 的状态、持久化、离线会话 API 和页面已实现；真实记忆压缩、语义改写/证据复用策略仍需后续实验。
 
 [当前架构](docs/architecture.md) · [入库](docs/data-and-ingestion.md) · [评测方法](docs/evaluation.md) · [工作流页面](docs/trace-explorer.md)
 
@@ -295,3 +343,21 @@ FINRAG_INTEGRATION=1 python -m pytest tests/test_serving_database.py -q
 财报来自 SEC EDGAR，来源清单保留链接和校验和。公司披露与第三方陈述不属于本项目的原创研究。PageIndex 辅助代码已随旧树检索实验移除；历史版本保留其上游来源和许可声明。
 
 项目尚未选择整体开源许可。仓库公开不等于授予所有材料的使用许可，第三方组件仍遵循各自条款。
+
+### 启动离线多轮页面
+
+```bash
+python -m finrag.serving.cli serve --port 8001 --conversation-mock
+FINRAG_CONVERSATION_INTEGRATION=1 python -m pytest tests/test_conversation_api.py tests/test_conversation_repository.py -q
+```
+
+打开 `http://127.0.0.1:8001/`，点击“运行四轮示例”：澄清 → 确认 FY2024 并取证 → 复用证据整理表格 → 仅补取 FY2025。右侧显示每阶段的实际耗时、输入/输出、所记录 State 和源码位置；未执行的取证明确标为跳过。刷新、历史和回放不会重新提交。该模式阻止 `/query` 和 `/query/stream` 付费入口，且不构造真实模型客户端；任意非声明输入会说明 Mock 边界。
+
+| 文件 | 职责与入口 |
+| --- | --- |
+| `serving/conversation_api.py` | 会话创建/列表/分页历史/回合状态/SSE/取消；浏览器 HttpOnly cookie 归属、admission 和私有 trace 读取 |
+| `agent/conversation_evidence.py` | 源文校验、缺项任务范围/数量上限、统一上下文去重与引用映射；PublishedSourceReader 只读适配现有 LiveStore，Mock 页面不启用它 |
+| `agent/conversation_mock.py` | 合成资料、明确声明的策略/回答；不作为生产 NLP 规则或财务评测数据 |
+| `serving/static/conversation.html`、`css/conversation.css`、`js/conversation.js` | 对话、待澄清选项和逐轮步骤检查；复用原有 DOM 和 SSE 工具 |
+
+这些离线结果验证基础设施，不代表真实财务回答质量或已测得的费用节省。

@@ -80,6 +80,11 @@ def answer_messages(data, *, system_prompt=ANSWER_PROMPT):
                     "confirmed_context": data["inputs"]["confirmed_context"],
                     "as_of": data["inputs"]["as_of"],
                     "plan": plan,
+                    **(
+                        {"resolved_intent": data["conversation_resolution"]["intent"]}
+                        if "conversation_resolution" in data
+                        else {}
+                    ),
                     "evidence": data["runtime_evidence"],
                     **(
                         {"calculation_results": data["calculation_results"]}

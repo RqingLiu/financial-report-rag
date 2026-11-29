@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FinRAG · Conversation Lab</title>
+<link rel="stylesheet" href="/static/css/style.css"><link rel="stylesheet" href="/static/css/conversation.css">
+<script type="module" src="/static/js/conversation.js"></script>
+</head>
+<body>
+<header><a href="/" class="brand">F<span>FinRAG</span></a><span class="subtle">SEC 财报研究</span><div class="header-status"><span id="mode-tag" class="mock-tag">正在读取模式</span><a id="single-link" href="/single" hidden>单轮查询</a><a href="/docs">API ↗</a></div></header>
+<main class="conversation-main">
+<div class="lab-heading"><div><div class="eyebrow">STATEFUL RESEARCH WORKFLOW</div><h1>多轮研究工作台</h1><p class="subtle">跟进一个问题，检查范围、证据与状态如何延续。</p></div><div class="session-tools"><select id="sessions" aria-label="历史会话"></select><button id="reload-session">刷新状态</button><button id="new-session">新建会话 ＋</button></div></div>
+<div id="mode-banner" class="mock-banner" role="status"></div>
+<div id="notice" role="status" class="notice" hidden></div>
+<div class="conversation-layout">
+<section class="chat-panel"><div class="panel-heading"><h2>研究对话</h2><button id="demo" class="small" hidden>运行四轮示例 ↗</button></div>
+<div id="scope-strip" class="scope-strip">尚未开始 · 选择一个场景发送</div>
+<div id="messages" class="chat-messages" aria-live="polite"></div>
+<div id="pending" class="pending-box" hidden></div>
+<div class="chat-compose"><div id="scenarios" class="scenario-list"></div>
+<form id="conversation-form"><label class="sr-only" for="message">消息</label><textarea id="message" rows="2" maxlength="16000" required placeholder="选择上方场景；任意输入会明确说明 Mock 能力边界。"></textarea>
+<details class="scope-options"><summary>本轮显式范围变更</summary><label class="sr-only" for="scope-patch">Scope patch JSON</label><textarea id="scope-patch" rows="3">{}</textarea><p class="hint">确认财年通过 set/clear 表达；每次发送后清空本轮 patch，会话中已确认范围继续保留。</p></details>
+<div class="composer-actions"><span id="submission-state" class="hint">发送才执行；读取历史和回放不执行。</span><button id="cancel-turn" type="button" hidden>取消</button><button id="send" class="primary">发送 ↗</button></div></form></div>
+</section>
+<section id="turn-trace" class="trace-panel"><div class="panel-heading"><h2>本轮执行 Trace</h2><span id="turn-summary" class="mono subtle">—</span></div>
+<div id="turn-picker" class="turn-picker"></div>
+<div class="trace-playback"><button id="step-back" aria-label="上一步">←</button><button id="play-trace">回放</button><button id="step-next" aria-label="下一步">→</button><span id="step-position" class="hint">实际记录 · 不触发执行</span></div>
+<div id="step-list" class="step-list"></div>
+<div class="step-detail"><div class="step-heading"><h3 id="step-name">选择一个步骤</h3><span id="step-duration" class="mono subtle"></span></div><p id="step-description" class="subtle">执行后可查看每一步的输入、输出、状态和代码位置。</p><div id="step-tabs" class="tabs"></div><div id="step-body"></div></div>
+</section>
+</div>
+<footer>每轮执行记录可回看。打开会话、刷新历史和回放都只读取已保存结果。</footer>
+</main>
+</body></html>

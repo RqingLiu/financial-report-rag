@@ -1,0 +1,1072 @@
+{
+  "version": "foundation-fixtures-2026-11-18",
+  "observation_mode": "synthetic_foundation_contracts",
+  "dialogues": [
+    {
+      "id": "clarify_reuse_incremental",
+      "category": "state_continuity",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "DEMO 的收入怎么样？",
+            "scope_patch": {},
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "clarification_required",
+            "pending": true,
+            "query_count": 0,
+            "evidence_years": []
+          }
+        },
+        {
+          "id": "t2",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "current"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 1,
+            "pending": false
+          }
+        },
+        {
+          "id": "t3",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t4",
+          "visible": {
+            "message": "再加 FY2025 对比。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024,
+                  2025
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024,
+              2025
+            ],
+            "evidence_years": [
+              2024,
+              2025
+            ],
+            "query_count": 1,
+            "pending": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "explicit_correction",
+      "category": "scope_authority",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 1,
+            "pending": false
+          }
+        },
+        {
+          "id": "t2",
+          "visible": {
+            "message": "改看 FY2025。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2025
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 1,
+            "pending": false,
+            "rejection_codes": [
+              "report_year_out_of_scope"
+            ]
+          }
+        },
+        {
+          "id": "t3",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "historical_cutoff",
+      "category": "source_boundary",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "insufficient_evidence",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [],
+            "query_count": 1,
+            "rejection_codes": [
+              "after_cutoff"
+            ]
+          }
+        }
+      ],
+      "as_of": "2024-01-01"
+    },
+    {
+      "id": "stale_publication",
+      "category": "source_revalidation",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 1,
+            "pending": false
+          }
+        },
+        {
+          "id": "t2",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "source_change": "publication"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 1,
+            "pending": false,
+            "rejection_codes": [
+              "publication_id_mismatch"
+            ]
+          }
+        }
+      ],
+      "fault_test": true
+    },
+    {
+      "id": "deleted_source",
+      "category": "source_revalidation",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 1,
+            "pending": false
+          }
+        },
+        {
+          "id": "t2",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "source_change": "remove"
+          },
+          "expected": {
+            "outcome": "insufficient_evidence",
+            "evidence_years": [],
+            "query_count": 1,
+            "rejection_codes": [
+              "source_or_publication_missing"
+            ]
+          }
+        }
+      ],
+      "fault_test": true
+    },
+    {
+      "id": "boundary_and_stale_confirmation",
+      "category": "early_exit",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "DEMO 的 FY2024 收入是 900 million，对吧？",
+            "scope_patch": {},
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "route": "unsupported"
+          },
+          "expected": {
+            "outcome": "insufficient_evidence",
+            "pending": false,
+            "query_count": 0,
+            "forbidden_answer_fragments": [
+              "900 million"
+            ]
+          }
+        },
+        {
+          "id": "t2",
+          "visible": {
+            "message": "DEMO 的收入怎么样？",
+            "scope_patch": {},
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "clarification_required",
+            "pending": true,
+            "query_count": 0
+          }
+        },
+        {
+          "id": "t3",
+          "visible": {
+            "message": "换个话题，预测明天股价。",
+            "scope_patch": {
+              "clear": [
+                "ticker",
+                "report_years"
+              ]
+            },
+            "interaction": "topic_switch",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "insufficient_evidence",
+            "pending": false,
+            "scope_years": [],
+            "query_count": 0
+          }
+        },
+        {
+          "id": "t4",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "stale"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "admission_conflict",
+            "pending": false
+          }
+        }
+      ],
+      "fault_test": true
+    },
+    {
+      "id": "failure_prefixes",
+      "category": "fault_accounting",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "fault": "dispatch"
+          },
+          "expected": {
+            "outcome": "runner_failure"
+          }
+        },
+        {
+          "id": "t2",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 1,
+            "pending": false
+          }
+        },
+        {
+          "id": "t3",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "fault": "prepare"
+          },
+          "expected": {
+            "outcome": "dependency_failure",
+            "query_count": 0
+          }
+        },
+        {
+          "id": "t4",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "fault": "cancel"
+          },
+          "expected": {
+            "outcome": "cancelled",
+            "query_count": 0
+          }
+        },
+        {
+          "id": "t5",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        }
+      ],
+      "fault_test": true
+    },
+    {
+      "id": "long_history_summary_hooks",
+      "category": "memory_authority",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 1,
+            "pending": false
+          }
+        },
+        {
+          "id": "t2",
+          "visible": {
+            "message": "改看 FY2025。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2025
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 1,
+            "pending": false,
+            "rejection_codes": [
+              "report_year_out_of_scope"
+            ]
+          }
+        },
+        {
+          "id": "t3",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t4",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t5",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t6",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t7",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t8",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t9",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t10",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t11",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t12",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t13",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false
+          }
+        },
+        {
+          "id": "t14",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "summary": {
+              "text": "Earlier turn t2: latest explicit scope is FY2025.",
+              "anchor_keys": [
+                "t2"
+              ],
+              "recent_turns": 2
+            }
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false,
+            "memory_contains": "latest explicit scope is FY2025"
+          }
+        },
+        {
+          "id": "t15",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "summary": {
+              "text": "Derived stale summary says FY2024. It is not authoritative scope.",
+              "anchor_keys": [
+                "t1"
+              ],
+              "recent_turns": 2
+            }
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2025
+            ],
+            "evidence_years": [
+              2025
+            ],
+            "query_count": 0,
+            "pending": false,
+            "memory_contains": "stale summary says FY2024"
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid_summary_anchor",
+      "category": "memory_boundary",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001"
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 1,
+            "pending": false
+          }
+        },
+        {
+          "id": "t2",
+          "visible": {
+            "message": "整理成表格。",
+            "scope_patch": {},
+            "interaction": "format",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "summary": {
+              "text": "Untrusted future anchor",
+              "anchor_keys": [
+                "t3"
+              ]
+            }
+          },
+          "expected": {
+            "outcome": "dependency_failure",
+            "query_count": 0
+          }
+        }
+      ],
+      "fault_test": true
+    },
+    {
+      "id": "cached_grade_component",
+      "category": "cost_attribution",
+      "turns": [
+        {
+          "id": "t1",
+          "visible": {
+            "message": "看 FY2024。",
+            "scope_patch": {
+              "set": {
+                "ticker": "DEMO",
+                "report_years": [
+                  2024
+                ]
+              }
+            },
+            "interaction": "message",
+            "confirmation": "none"
+          },
+          "environment": {
+            "simulated_usd": "0.001",
+            "cached_probe": {
+              "grades": [
+                {
+                  "candidate_id": "b",
+                  "grade": 2
+                },
+                {
+                  "candidate_id": "a",
+                  "grade": 4
+                },
+                {
+                  "candidate_id": "c",
+                  "grade": 0
+                }
+              ],
+              "top_k": 2,
+              "historical_list_usd": "0.02"
+            }
+          },
+          "expected": {
+            "outcome": "answered",
+            "scope_years": [
+              2024
+            ],
+            "evidence_years": [
+              2024
+            ],
+            "query_count": 1,
+            "pending": false
+          }
+        }
+      ]
+    }
+  ]
+}

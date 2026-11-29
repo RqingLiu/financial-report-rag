@@ -1,0 +1,523 @@
+"""Contract regressions for one-call conversation planning, using provider-free receipts."""
+
+import json
+
+import pytest
+from test_agent_graph import setup_receipts
+from test_planning import filing, plan
+
+from finrag.agent import nodes
+from finrag.agent.comparison_memory import validated_definition
+from finrag.agent.conversation import prepare_research_turn
+from finrag.agent.conversation_planning import (
+    ConversationPlan,
+    ConversationPlanningContext,
+    RetainedResult,
+    clarification_plan,
+    plan_conversation_request,
+    reconcile_provenance,
+    validate_conversation_plan,
+)
+from finrag.agent.planner import Catalog, PipelineConfig, PlanRejected, Request, plan_request
+from finrag.agent.runner import execute
+from finrag.agent.state import Conversation, ConversationTurn, ResolvedIntent, TurnResult
+from finrag.serving.config import ServingConfig
+
+AS_OF = "2026-10-11"
+
+
+def conversation(*, saved=True):
+    return Conversation(
+        id="example",
+        owner_id="owner",
+        created_at="fixture",
+        default_as_of=AS_OF,
+        comparison_baseline={
+            "confirmed_in_turn_id": "t1",
+            "basis": {
+                "ticker": "ORBIT",
+                "metric": "Gross profit",
+                "business_scope": "Robotics",
+                "base_fiscal_year": 2023,
+                "presentation": "restated",
+            },
+        }
+        if saved
+        else None,
+    )
+
+
+def turn(sequence, question, *, cid="example", result=None, interaction="message"):
+    return ConversationTurn(
+        id=f"t{sequence}",
+        conversation_id=cid,
+        sequence=sequence,
+        started_at="fixture",
+        status="completed" if result else "running",
+        input={
+            "client_key": f"k{sequence}",
+            "expected_revision": sequence - 1,
+            "raw_message": question,
+            "interaction": interaction,
+        },
+        result=result,
+    )
+
+
+def delivered(focus, *, answer="Prior response. ANCHOR FY2023 is incidental.", outcome="answered"):
+    return TurnResult(outcome=outcome, answer=answer, resolved_intent=focus)
+
+
+def intent(question, tickers, years, **more):
+    return ResolvedIntent(question=question, tickers=tickers, fact_years=years, **more)
+
+
+def receipt(scope, focus, quote, *, temporal_quote=None, temporal_source="user_question", kept=()):
+    countries = [s[0] for s in scope]
+    research = plan(
+        countries,
+        companies=[{"ticker": t, "report_years": years, "source_mention": t} for t, years in scope],
+        needs=[{"id": "n1", "description": focus.question, "source_quote": quote}],
+        temporal_scope={
+            "analysis_period": "Requested company fact year",
+            "source": temporal_source,
+            "source_quote": temporal_quote or quote,
+            "rationale": "From visible user request or selected conversation context",
+        },
+    )
+    return ConversationPlan(intent=focus, research=research, retained_result_ids=list(kept))
+
+
+@pytest.mark.parametrize(
+    ("ticker", "metric", "followup"),
+    [
+        ("NORTH", "Inventory", "换成千美元看看"),
+        ("MINT", "Net sales", "Express the previous result in billions."),
+        ("HELIX", "Cash flow", "把刚说的数字用十亿美元表示"),
+    ],
+)
+def test_ordinary_followup_only_exposes_recent_focus(ticker, metric, followup):
+    c = conversation()
+    focus = intent(f"{ticker} FY2025 {metric}", [ticker], [2025], metric=metric)
+    prior = turn(9, focus.question, result=delivered(focus))
+    foreign = turn(10, "Other session", cid="foreign", result=delivered(focus))
+    upcoming = turn(13, "Future", result=delivered(focus))
+    prepared = prepare_research_turn(c, turn(12, followup), [foreign, upcoming, prior])
+    ctx = prepared.planning_context
+    assert ctx.latest_focus == focus
+    assert ctx.latest_focus_turn_id == prior.id
+    assert [p.turn_id for p in ctx.recent_users] == [prior.id]
+    data = ctx.model_dump_json()
+    assert all(s not in data for s in ("ANCHOR", "Robotics", "Future", "Other session"))
+    assert ctx.comparison_status == "inactive" and ctx.comparison is None
+    switched = prepare_research_turn(c, turn(12, followup, interaction="topic_switch"), [prior])
+    assert switched.planning_context.latest_focus is None
+    assert not switched.planning_context.recent_users
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "以先前约定的基线为参照，差多少？",
+        "How far are we above the benchmark we agreed on?",
+        "用事先设定的参照对比，变化多少？",
+    ],
+)
+def test_saved_comparison_binding_and_missing_state(question):
+    current = turn(10, question)
+    catalog = Catalog([filing("ORBIT", 2024), filing("VISTA", 2024)])
+    p = prepare_research_turn(conversation(), current, [])
+    resolved = intent(
+        "ORBIT FY2024 vs FY2023 restated gross profit",
+        ["ORBIT"],
+        [2023, 2024],
+        comparison_source_turn_id="t1",
+        metric="Gross profit",
+        business_scope="Robotics",
+    )
+    response = receipt([("ORBIT", [2024])], resolved, question)
+    assert validate_conversation_plan(
+        response, p.request, p.planning_context, catalog, PipelineConfig()
+    )
+    absent = prepare_research_turn(conversation(saved=False), current, [])
+    assert absent.planning_context.comparison_status == "missing"
+    with pytest.raises(PlanRejected, match="saved_comparison_requires_clarification"):
+        validate_conversation_plan(
+            response, absent.request, absent.planning_context, catalog, PipelineConfig()
+        )
+    response.intent.comparison_source_turn_id = "unknown"
+    with pytest.raises(PlanRejected, match="invalid_comparison_source"):
+        validate_conversation_plan(
+            response, p.request, p.planning_context, catalog, PipelineConfig()
+        )
+
+
+def test_history_is_provenance_without_forcing_old_company_year_or_exclusion():
+    c = conversation()
+    old = intent("STONE FY2023 and RIVER FY2025", ["STONE", "RIVER"], [2023, 2025])
+    history = [turn(1, "STONE FY2023 年报；不要 MINT", result=delivered(old))]
+    question = "改看 RIVER 财年2025 的现金流"
+    p = prepare_research_turn(c, turn(2, question), history)
+    catalog = Catalog([filing("STONE", 2023), filing("RIVER", 2025), filing("MINT", 2025)])
+    response = receipt([("RIVER", [2025])], intent(question, ["RIVER"], [2025]), question)
+    cfg = PipelineConfig()
+    assert validate_conversation_plan(response, p.request, p.planning_context, catalog, cfg)
+    response.intent.fact_years = [2023]
+    with pytest.raises(PlanRejected, match="explicit_fact_year_lost"):
+        validate_conversation_plan(response, p.request, p.planning_context, catalog, cfg)
+
+    inherited = "该项换成百万美元"
+    p = prepare_research_turn(c, turn(2, inherited), history)
+    response = receipt(
+        [("RIVER", [2025])],
+        intent(inherited, ["RIVER"], [2025], history_source_turn_ids=["t1"]),
+        inherited,
+        temporal_source="reading_context",
+        temporal_quote="FY2025",
+    )
+    assert validate_conversation_plan(response, p.request, p.planning_context, catalog, cfg)
+    response.intent.history_source_turn_ids = []
+    with pytest.raises(PlanRejected, match="unrequested_company"):
+        validate_conversation_plan(response, p.request, p.planning_context, catalog, cfg)
+
+
+def test_validated_retention_is_separate_from_new_search_and_respects_cutoff_and_filings():
+    c = conversation()
+    question = "保留 COPPER FY2024 年报的库存行，并加上 QUARTZ FY2025 年报的库存"
+    result = RetainedResult(
+        result_id="checked-row",
+        source_document_id="COPPER_FY2024",
+        ticker="COPPER",
+        metric="inventory",
+        business_scope="consolidated",
+        fact_year=2024,
+    )
+    p = prepare_research_turn(c, turn(2, question), [], eligible_results=[result])
+    response = receipt(
+        [("QUARTZ", [2025])],
+        intent(question, ["COPPER", "QUARTZ"], [2024, 2025]),
+        question,
+        kept=["checked-row"],
+    )
+    catalog = Catalog([filing("COPPER", 2024), filing("QUARTZ", 2025)])
+    cfg = PipelineConfig()
+    assert validate_conversation_plan(response, p.request, p.planning_context, catalog, cfg)
+    assert response.research.tasks[0].tickers == ["QUARTZ"]
+    without_retention = response.model_copy(update={"retained_result_ids": []}, deep=True)
+    with pytest.raises(PlanRejected, match="intent_company_not_covered"):
+        validate_conversation_plan(without_retention, p.request, p.planning_context, catalog, cfg)
+    without_retention.intent.tickers = ["QUARTZ"]
+    with pytest.raises(PlanRejected, match="explicit_company_lost"):
+        validate_conversation_plan(without_retention, p.request, p.planning_context, catalog, cfg)
+    with pytest.raises(PlanRejected, match="unavailable_retained_result"):
+        validate_conversation_plan(
+            response.model_copy(update={"retained_result_ids": ["unknown"]}),
+            p.request,
+            p.planning_context,
+            catalog,
+            cfg,
+        )
+    newer = Catalog([filing("COPPER", 2024, day="2027-01-01"), filing("QUARTZ", 2025)])
+    with pytest.raises(PlanRejected, match="retained_result_out_of_scope"):
+        validate_conversation_plan(response, p.request, p.planning_context, newer, cfg)
+
+
+@pytest.mark.parametrize(
+    ("mention", "focus_tickers", "history_id", "current", "confirmed", "bind"),
+    [
+        ("QUILL", ["QUILL"], "t1", "FY2025 operating income?", None, True),
+        ("Quill Technologies", ["QUILL"], "t1", "FY2025 operating income?", None, True),
+        ("FY2025", ["QUILL"], "t1", "FY2025 operating income?", None, True),
+        ("QUILL", ["QUILL", "STONE"], "t1", "FY2025 operating income?", None, False),
+        ("QUILL", ["STONE"], "t1", "FY2025 operating income?", None, False),
+        ("QUILL", ["QUILL"], "foreign-turn", "FY2025 operating income?", None, False),
+        ("QUILL", ["QUILL"], "t1", "STONE FY2025 operating income?", None, False),
+        (
+            "QUILL",
+            ["QUILL"],
+            "t1",
+            "FY2025 operating income?",
+            {"excluded_tickers": ["QUILL"]},
+            False,
+        ),
+    ],
+)
+def test_issuer_alias_needs_its_own_eligible_history_source(
+    mention, focus_tickers, history_id, current, confirmed, bind
+):
+    previous_text = "Only use FY2025"
+    latest = delivered(intent("Prior comparison", focus_tickers, [2025]))
+    p = prepare_research_turn(
+        conversation(),
+        turn(3, current),
+        [turn(1, previous_text, result=latest), turn(2, "Use millions", result=latest)],
+    )
+    request = Request(question=current, as_of=AS_OF, confirmed_context=confirmed)
+    catalog = Catalog(
+        [filing("QUILL", 2025), filing("STONE", 2025)],
+        [{"ticker": "QUILL", "name": "Quill Technologies"}],
+    )
+    response = receipt(
+        [("QUILL", [2025])],
+        intent(current, ["QUILL"], [2025], history_source_turn_ids=[history_id]),
+        current,
+        temporal_source="reading_context",
+        temporal_quote=previous_text,
+    )
+    response.research.companies[0].source_mention = mention
+    resolved = reconcile_provenance(response, request, p.planning_context, catalog)
+    if bind:
+        assert resolved.intent.history_source_turn_ids == ["t1", "t2"]
+        assert resolved.research.companies[0].source_mention == "QUILL"
+        assert validate_conversation_plan(
+            resolved, request, p.planning_context, catalog, PipelineConfig()
+        )
+    else:
+        assert resolved.intent.history_source_turn_ids == [history_id]
+        with pytest.raises(PlanRejected):
+            validate_conversation_plan(
+                resolved, request, p.planning_context, catalog, PipelineConfig()
+            )
+
+
+def test_research_graph_uses_one_planning_call_for_intent_and_tasks(monkeypatch, tmp_path):
+    _, store, answer_model = setup_receipts(monkeypatch, tmp_path)
+    monkeypatch.setattr(nodes, "plan_request", plan_request)
+    previous = turn(
+        4, "ACME FY2025 revenue", result=delivered(intent("ACME FY2025 revenue", ["ACME"], [2025]))
+    )
+    text = "What was that in millions?"
+    c = conversation()
+    c.default_as_of = "2026-11-08"
+    p = prepare_research_turn(c, turn(5, text), [previous])
+    response = receipt(
+        [("ACME", [2025])],
+        intent(
+            "ACME FY2025 revenue in millions",
+            ["ACME"],
+            [2025],
+            history_source_turn_ids=[previous.id],
+            unit="USD million",
+        ),
+        text,
+        temporal_source="reading_context",
+        temporal_quote="FY2025",
+    )
+    response.research.as_of = p.request.as_of
+
+    class Model(answer_model):
+        def generate(self, messages, **kwargs):
+            if kwargs["purpose"] == "query_planning":
+                self.messages.append(messages)
+                payload = json.loads(messages[1]["content"])
+                assert payload["request"]["question"] == text
+                assert payload["conversation"]["comparison"] is None
+                assert all("ANCHOR" not in msg["content"] for msg in messages)
+                assert "Plan" in payload["response_contract"]["$defs"]
+                return {"answer": response.model_dump_json(), "finish_reason": "stop"}
+            return super().generate(messages, **kwargs)
+
+    model = Model()
+    trace = execute(
+        p.request, ServingConfig(), store, model, None, conversation_planning=p.planning_context
+    )
+    assert trace["agent"]["outcome"] == "answered"
+    assert trace["conversation_resolution"]["intent"]["unit"] == "USD million"
+    assert len(model.messages) == 2  # one plan and one answer
+    assert json.loads(model.messages[1][1]["content"])["resolved_intent"]["metric"] is None
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected", "calls"),
+    [
+        ("supported", "retrieve", 2),
+        ("wrong_scope", "clarify", 2),
+        ("still_ambiguous", "clarify", 2),
+        ("malformed", "clarify", 2),
+        ("pure_format", "clarify", 1),
+        ("multiple_issuers", "clarify", 1),
+    ],
+)
+def test_factual_clarification_keeps_safe_original_after_bounded_review(
+    tmp_path, mode, expected, calls
+):
+    catalog = Catalog([filing("QUILL", 2025), filing("STONE", 2025)])
+    tickers = ["QUILL", "STONE"] if mode == "multiple_issuers" else ["QUILL"]
+    old = intent(
+        "QUILL FY2025 supplies",
+        tickers,
+        [2025],
+        business_scope="Supplies",
+        metric="Sales",
+    )
+    question = (
+        "Reformat the prior two items as a table, no new facts."
+        if mode == "pure_format"
+        else "How much of that is recurring?"
+    )
+    prepared = prepare_research_turn(
+        conversation(),
+        turn(2, question),
+        [
+            turn(1, old.question, result=delivered(old)),
+        ],
+    )
+    request, context = prepared.request, prepared.planning_context
+    ask = ["Which recurring component do you mean?"]
+    first = clarification_plan(request, ask, "Component uncertain")
+    first.intent = intent(
+        question, tickers, [2025], history_source_turn_ids=["t1"], business_scope="Supplies"
+    )
+    scope = "Fabricated new scope" if mode == "wrong_scope" else "Supplies"
+    replacement = receipt(
+        [("QUILL", [2025])],
+        intent(question, ["QUILL"], [2025], history_source_turn_ids=["t1"], business_scope=scope),
+        question,
+    )
+    if mode == "still_ambiguous":
+        replacement = first
+    replies = iter(
+        [
+            first.model_dump_json(),
+            "bad-json" if mode == "malformed" else replacement.model_dump_json(),
+        ]
+    )
+
+    class Model:
+        count = 0
+
+        def generate(self, messages, **kwargs):
+            self.count += 1
+            if self.count == 2:
+                assert "consider_independently_answerable_followup" in messages[-1]["content"]
+            return {"answer": next(replies), "finish_reason": "stop"}
+
+    model = Model()
+    result, _ = plan_conversation_request(
+        request, context, catalog, PipelineConfig(), model, tmp_path
+    )
+    assert result.research.action == expected and model.count == calls
+    if expected == "clarify":
+        assert result.research.clarification_questions == ask
+        assert not result.research.tasks
+
+
+@pytest.mark.parametrize(
+    ("metric", "reports", "error"),
+    [
+        ("operating profit", [2024], None),
+        ("revenue", [2024], "comparison_definition_profit_metric_required"),
+        ("operating profit", [2023], "comparison_definition_restatement_source_missing"),
+    ],
+)
+def test_natural_comparison_needs_the_requested_metric_and_filing_vintage(metric, reports, error):
+    old = intent("QUILL FY2024 Parts", ["QUILL"], [2024], business_scope="Parts")
+    question = "How much profit did that make? Use FY2023 restated as the baseline."
+    p = prepare_research_turn(
+        conversation(), turn(2, question), [turn(1, old.question, result=delivered(old))]
+    )
+    result = receipt(
+        [("QUILL", reports)],
+        intent(
+            question,
+            ["QUILL"],
+            [2023],
+            history_source_turn_ids=["t1"],
+            business_scope="Parts",
+            metric=metric,
+        ),
+        question,
+    )
+    catalog = Catalog([filing("QUILL", 2023), filing("QUILL", 2024)])
+    if error:
+        with pytest.raises(PlanRejected, match=error):
+            validated_definition(result, p.request, p.planning_context, catalog)
+    else:
+        baseline = validated_definition(result, p.request, p.planning_context, catalog)
+        assert (baseline.ticker, baseline.base_fiscal_year, baseline.presentation) == (
+            "QUILL",
+            2023,
+            "restated",
+        )
+
+
+def test_bounded_model_clarification_survives_invalid_date_quote(monkeypatch, tmp_path):
+    _, store, _ = setup_receipts(monkeypatch, tmp_path)
+    request = Request(question="那项呢？", as_of=AS_OF)
+    questions = ["请确认要比较哪两家公司。"]
+    response = clarification_plan(request, questions, "Ambiguous companies")
+    response.research.temporal_scope.source = "user_question"
+    response.research.temporal_scope.source_quote = "a date the user never supplied"
+
+    class Model:
+        def __init__(self):
+            self.calls = 0
+
+        def generate(self, messages, **kwargs):
+            assert kwargs["purpose"] == "query_planning"
+            self.calls += 1
+            return {"answer": response.model_dump_json(), "finish_reason": "stop"}
+
+    model = Model()
+    trace = execute(
+        request,
+        ServingConfig(),
+        store,
+        model,
+        None,
+        conversation_planning=ConversationPlanningContext(),
+    )
+    assert trace["agent"]["outcome"] == "clarification_required"
+    assert trace["plan"]["clarification_questions"] == questions
+    assert trace["plan"]["temporal_scope"]["source"] == "clarification"
+    assert model.calls == 1
+    assert not trace.get("search_records")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "不要再用之前约定的基准，这次看合并收入。",
+        "Don't use the saved benchmark. Read the newest report.",
+        "继续按上次口径，给我前一年的结果。",
+    ],
+)
+def test_recent_comparison_or_negated_anchor_does_not_activate_saved_baseline(text):
+    prepared = prepare_research_turn(conversation(), turn(3, text), [])
+    assert prepared.planning_context.comparison_status == "inactive"
+    assert prepared.planning_context.comparison is None
+
+
+def test_report_year_is_separate_from_fact_year():
+    text = "从 VISTA FY2025 年报取财年2024的重述指标"
+    p = prepare_research_turn(conversation(), turn(1, text), [])
+    catalog = Catalog([filing("VISTA", 2025)])
+    resolved = intent(text, ["VISTA"], [2024])
+    response = receipt([("VISTA", [2025])], resolved, text)
+    assert validate_conversation_plan(
+        response, p.request, p.planning_context, catalog, PipelineConfig()
+    )
+
+
+def test_missing_basis_clarifies_without_a_model_call(monkeypatch, tmp_path):
+    _, store, _ = setup_receipts(monkeypatch, tmp_path)
+    p = prepare_research_turn(
+        conversation(saved=False), turn(5, "Compare that with the benchmark we agreed on."), []
+    )
+
+    class NoCalls:
+        def generate(self, *args, **kwargs):
+            raise AssertionError("Known missing comparison should not call a model")
+
+    trace = execute(
+        p.request,
+        ServingConfig(),
+        store,
+        NoCalls(),
+        None,
+        conversation_planning=p.planning_context,
+    )
+    assert trace["agent"]["outcome"] == "clarification_required"
+    assert trace["plan"]["clarification_questions"]
+    assert [step["node"] for step in trace["agent"]["transitions"]] == ["catalog", "plan"]
+    assert trace["agent"]["usage"]["model_calls"] == 0

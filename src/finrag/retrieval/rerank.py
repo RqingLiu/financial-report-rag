@@ -50,7 +50,7 @@ class Grade(Contract):
 
 
 class Grades(Contract):
-    scores: list[Grade] = Field(min_length=1, max_length=32)
+    scores: list[object] = Field(min_length=1, max_length=32)
 
 
 def source_lines(hit, blocks):
@@ -83,30 +83,66 @@ def source_lines(hit, blocks):
     return lines
 
 
-def validate_grades(raw, candidates, need_ids):
+def inspect_grades(raw, candidates, need_ids):
+    """Keep individually validated grades and report rows that could not be admitted."""
     try:
         parsed = Grades.model_validate_json(raw)
     except ValidationError:
         raise PlanRejected("rerank_schema_invalid") from None
-    found = [g.i for g in parsed.scores]
-    if len(set(found)) != len(found) or set(found) != set(range(len(candidates))):
-        raise PlanRejected("rerank_candidate_ids_mismatch")
-    result = {}
-    invalid_ranges = []
-    for grade in parsed.scores:
-        if set(grade.n) - need_ids or len(set(grade.n)) != len(grade.n):
-            raise PlanRejected("rerank_unknown_or_duplicate_need")
-        size = len(candidates[grade.i]["lines"])
-        if any(not 1 <= start <= end <= size for start, end in grade.l):
-            invalid_ranges.append(
-                {"candidate": grade.i, "valid_lines": [1, size], "received": grade.l}
+    by_id, grades, issues = defaultdict(list), {}, []
+    for index, row in enumerate(parsed.scores):
+        candidate_id = row.get("i") if isinstance(row, dict) else None
+        if type(candidate_id) is int and 0 <= candidate_id < len(candidates):
+            by_id[candidate_id].append(row)
+        else:
+            issues.append(
+                {
+                    "row_index": index,
+                    "reason": "rerank_candidate_ids_mismatch",
+                    "detail": "unbound_candidate_id",
+                }
             )
-        if grade.s >= 3 and (not grade.n or not grade.l):
-            raise PlanRejected("rerank_direct_without_need_or_lines")
-        result[candidates[grade.i]["chunk_id"]] = grade.model_dump()
-    if invalid_ranges:
-        raise PlanRejected("rerank_line_range_invalid: " + json.dumps(invalid_ranges))
-    return result
+    for candidate_id, candidate in enumerate(candidates):
+        rows = by_id[candidate_id]
+        issue = {"candidate_id": candidate_id, "chunk_id": candidate["chunk_id"]}
+        if len(rows) != 1:
+            issues.append(
+                {
+                    **issue,
+                    "reason": "rerank_candidate_ids_mismatch",
+                    "detail": "duplicate_candidate_id" if rows else "missing_candidate_id",
+                }
+            )
+            continue
+        try:
+            grade = Grade.model_validate(rows[0])
+        except ValidationError:
+            issues.append({**issue, "reason": "rerank_schema_invalid"})
+            continue
+        size = len(candidate["lines"])
+        if set(grade.n) - need_ids or len(set(grade.n)) != len(grade.n):
+            issues.append({**issue, "reason": "rerank_unknown_or_duplicate_need"})
+        elif any(not 1 <= start <= end <= size for start, end in grade.l):
+            issues.append(
+                {
+                    **issue,
+                    "reason": "rerank_line_range_invalid",
+                    "valid_lines": [1, size],
+                    "received": grade.l,
+                }
+            )
+        elif grade.s >= 3 and (not grade.n or not grade.l):
+            issues.append({**issue, "reason": "rerank_direct_without_need_or_lines"})
+        else:
+            grades[candidate["chunk_id"]] = grade.model_dump()
+    return grades, issues
+
+
+def validate_grades(raw, candidates, need_ids):
+    grades, issues = inspect_grades(raw, candidates, need_ids)
+    if issues:
+        raise PlanRejected(issues[0]["reason"])
+    return grades
 
 
 def make_batches(candidates, max_items=32, max_tokens=16000):
@@ -194,7 +230,7 @@ def grade_candidates(inputs, plan, candidates, llm, cache, logs):
                 try:
                     if response["finish_reason"] != "stop":
                         raise PlanRejected("rerank_output_truncated")
-                    grades = validate_grades(response["answer"], batch, need_ids)
+                    grades, issues = inspect_grades(response["answer"], batch, need_ids)
                     break
                 except PlanRejected as exc:
                     record["attempts"][-1]["validation_error"] = str(exc)
@@ -210,13 +246,18 @@ def grade_candidates(inputs, plan, candidates, llm, cache, logs):
                         },
                     ]
             record["response"] = response
-            atomic_json(path, record)
+            if issues:
+                record["candidate_issues"] = issues
+                atomic_json(log, record)
+            else:
+                atomic_json(path, record)
             events.append(
                 {
                     "cache_key": key,
                     "cached": False,
                     "attempts": len(record["attempts"]),
                     "costs_usd": [a["response"]["peak_list_cost_usd"] for a in record["attempts"]],
+                    **({"candidate_issues": issues} if issues else {}),
                 }
             )
         all_grades.update(grades)

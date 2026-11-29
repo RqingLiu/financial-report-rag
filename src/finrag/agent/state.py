@@ -1,11 +1,20 @@
 """Per-run business state; live clients and credentials belong in RunContext."""
 
-from dataclasses import dataclass, field
-from enum import StrEnum
-from typing import Any, Literal, TypedDict
+from __future__ import annotations
 
-from finrag.agent.planner import Plan, Request
+from dataclasses import dataclass, field
+from datetime import date
+from enum import StrEnum
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
+
+from pydantic import Field, field_serializer, model_validator
+
+from finrag.agent.planner import ConfirmedContext, Contract, Plan, Request
 from finrag.core.models import Hit
+
+if TYPE_CHECKING:
+    from finrag.agent.conversation_cutoff import CutoffDecision
+    from finrag.agent.conversation_planning import ConversationPlanningContext
 
 
 class Outcome(StrEnum):
@@ -61,6 +70,9 @@ class RunContext:
     trace: Any
     control: Any
     do_generate: bool = True
+    prepared_plan: Plan | None = None
+    conversation_planning: ConversationPlanningContext | None = None
+    conversation_cutoff: CutoffDecision | None = None
     catalog: Any = None
     retriever: Any = None
     transitions: list[dict] = field(default_factory=list)
@@ -68,3 +80,189 @@ class RunContext:
     @property
     def data(self):
         return self.trace.data
+
+
+# Durable contracts contain JSON data only; clients, candidates and RunControl stay ephemeral.
+class ScopePatch(Contract):
+    set: ConfirmedContext = Field(default_factory=ConfirmedContext)
+    clear: list[str] = Field(default_factory=list, max_length=8)
+
+    @model_validator(mode="after")
+    def declared_fields_only(self):
+        fields = set(ConfirmedContext.model_fields)
+        if not set(self.clear) <= fields or set(self.clear) & self.set.model_fields_set:
+            raise ValueError("invalid_scope_patch")
+        return self
+
+    @field_serializer("set")
+    def serialize_explicit_patch(self, value):
+        # Preserve unset versus explicit null across PostgreSQL/checkpoint roundtrips.
+        return value.model_dump(mode="json", exclude_unset=True)
+
+    def apply(self, scope: ConfirmedContext) -> ConfirmedContext:
+        data = scope.model_dump(mode="json", exclude_unset=True)
+        for key in self.clear:
+            data.pop(key, None)
+        data.update(self.set.model_dump(mode="json", exclude_unset=True))
+        return ConfirmedContext.model_validate(data)
+
+
+class PendingClarification(Contract):
+    id: str = Field(min_length=1, max_length=64)
+    originating_turn_id: str = Field(min_length=1, max_length=64)
+    scope_revision: int = Field(ge=0)
+    unresolved_fields: list[str] = Field(min_length=1, max_length=16)
+    question: str = Field(min_length=1, max_length=4000)
+    options: list[str] = Field(default_factory=list, max_length=16)
+    option_patches: dict[str, ScopePatch] = Field(default_factory=dict)
+
+
+class EvidenceRef(Contract):
+    id: str = Field(min_length=1, max_length=128)
+    source_turn_id: str = Field(min_length=1, max_length=64)
+    document_id: str = Field(min_length=1, max_length=128)
+    accession: str = Field(min_length=1, max_length=128)
+    document_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    publication_id: str = Field(min_length=1, max_length=128)
+    filed_at: date
+    block_id: str = Field(min_length=1, max_length=128)
+    chunk_id: str | None = Field(default=None, max_length=128)
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+    report_fy: int
+    actual_period: str | None = Field(default=None, max_length=128)
+    unit: str | None = Field(default=None, max_length=128)
+    currency: str | None = Field(default=None, max_length=32)
+    basis: str | None = Field(default=None, max_length=128)
+    validation_version: str = Field(default="unvalidated", max_length=64)
+    quote_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+    @model_validator(mode="after")
+    def ordered_span(self):
+        if self.end <= self.start:
+            raise ValueError("invalid_source_span")
+        return self
+
+
+class ComparisonBasis(Contract):
+    """A confirmed comparison definition. Financial values are read from sources."""
+
+    ticker: str = Field(min_length=1, max_length=32)
+    metric: str = Field(min_length=1, max_length=200)
+    business_scope: str = Field(min_length=1, max_length=200)
+    base_fiscal_year: int = Field(ge=1900, le=9999)
+    presentation: Literal["reported", "restated"]
+    source_document_id: str | None = Field(default=None, max_length=128)
+    unit: str | None = Field(default=None, max_length=64)
+
+
+class ComparisonPatch(Contract):
+    set: ComparisonBasis | None = None
+    clear: bool = False
+
+    @model_validator(mode="after")
+    def one_operation(self):
+        if self.clear == (self.set is not None):
+            raise ValueError("exactly_one_comparison_patch_operation_required")
+        return self
+
+
+class SavedComparison(Contract):
+    basis: ComparisonBasis
+    confirmed_in_turn_id: str = Field(min_length=1, max_length=64)
+
+
+def apply_comparison_patch(previous, patch, turn_id, *, topic_switch=False):
+    """Update durable user intent only from an explicit typed patch or a topic switch."""
+    if patch is not None and patch.set is not None:
+        return SavedComparison(basis=patch.set, confirmed_in_turn_id=turn_id)
+    if topic_switch or (patch is not None and patch.clear):
+        return None
+    return previous
+
+
+class Conversation(Contract):
+    id: str = Field(min_length=1, max_length=64)
+    owner_id: str = Field(min_length=1, max_length=128)
+    revision: int = Field(default=0, ge=0)
+    status: Literal["ready", "reconciliation_required"] = "ready"
+    created_at: str
+    default_as_of: date
+    scope: ConfirmedContext = Field(default_factory=ConfirmedContext)
+    scope_sources: dict[str, str] = Field(default_factory=dict)
+    comparison_baseline: SavedComparison | None = None
+    summary: str = Field(default="", max_length=24000)
+    summary_version: str | None = None
+    summary_through_turn: int = Field(default=0, ge=0)
+    pending: PendingClarification | None = None
+    active_turn_id: str | None = None
+
+
+class TurnInput(Contract):
+    client_key: str = Field(min_length=1, max_length=128)
+    expected_revision: int = Field(ge=0)
+    raw_message: str = Field(min_length=1, max_length=16000)
+    scope_patch: ScopePatch = Field(default_factory=ScopePatch)
+    comparison_patch: ComparisonPatch | None = None
+    clarification_id: str | None = Field(default=None, max_length=64)
+    interaction: Literal["message", "format", "topic_switch"] = "message"
+
+    @model_validator(mode="after")
+    def nonblank(self):
+        if not self.raw_message.strip():
+            raise ValueError("message_must_not_be_blank")
+        return self
+
+
+class ResolvedIntent(Contract):
+    """A turn's interpretation, never an explicit confirmation or a financial fact."""
+
+    question: str = Field(min_length=1, max_length=1600)
+    tickers: list[str] = Field(max_length=12)
+    fact_years: list[int] = Field(default_factory=list, max_length=20)
+    metric: str | None = Field(default=None, max_length=200)
+    business_scope: str | None = Field(default=None, max_length=200)
+    formula: str | None = Field(default=None, max_length=500)
+    unit: str | None = Field(default=None, max_length=64)
+    history_source_turn_ids: list[str] = Field(default_factory=list, max_length=2)
+    comparison_source_turn_id: str | None = Field(default=None, max_length=64)
+
+
+class TurnResult(Contract):
+    outcome: Outcome
+    answer: str = Field(default="", max_length=64000)
+    resolved_question: str = Field(default="", max_length=16000)
+    search_queries: list[str] = Field(default_factory=list, max_length=192)
+    resolved_intent: ResolvedIntent | None = None
+    comparison_definition: ComparisonBasis | None = None
+    report_document_ids: list[str] = Field(default_factory=list, max_length=256)
+    retained_result_ids: list[str] = Field(default_factory=list, max_length=12)
+    route: str = Field(default="not_resolved", max_length=64)
+    reason: str = Field(default="", max_length=1000)
+    evidence: list[EvidenceRef] = Field(default_factory=list, max_length=100)
+    artifact_refs: list[str] = Field(default_factory=list, max_length=32)
+    usage: dict[str, Any] = Field(default_factory=dict)
+    error_code: str | None = Field(default=None, max_length=128)
+    billing_unknown: bool = False
+    duration_seconds: float = Field(default=0, ge=0)
+    policy_id: str = Field(default="foundation-fixture-v1", max_length=128)
+    policy_versions: dict[str, str] = Field(default_factory=dict)
+    source_turn_ids: list[str] = Field(default_factory=list, max_length=100)
+    config_id: str | None = Field(default=None, max_length=128)
+    prompt_id: str | None = Field(default=None, max_length=128)
+    pending: PendingClarification | None = None
+    pending_action: Literal["keep", "clear", "replace"] = "keep"
+    evidence_checks: list[dict] = Field(default_factory=list, max_length=100)
+    citation_map: dict[str, dict] = Field(default_factory=dict)
+    observation_mode: str = "offline_contract_fixture"
+
+
+class ConversationTurn(Contract):
+    id: str
+    conversation_id: str
+    sequence: int = Field(ge=1)
+    input: TurnInput
+    status: Literal["running", "completed", "interrupted"] = "running"
+    started_at: str
+    ended_at: str | None = None
+    result: TurnResult | None = None

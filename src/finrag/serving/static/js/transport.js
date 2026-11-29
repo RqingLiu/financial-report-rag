@@ -10,7 +10,10 @@ export async function request(url, options) {
   return data;
 }
 export async function streamQuery(input, generate, receive) {
-  const response = await fetch(`/query/stream?generate=${generate}`, {
+  return streamEvents(`/query/stream?generate=${generate}`, input, receive);
+}
+export async function streamEvents(url, input, receive) {
+  const response = await fetch(url, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json'

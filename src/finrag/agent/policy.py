@@ -45,6 +45,7 @@ class RunControl:
     clock: Callable[[], float] = time.monotonic
     answer_expected: bool = False
     sql_limit: int | None = None
+    provider_calls_enabled: bool = True
     started: float = field(init=False)
     phase: str = "resource_setup"
     node_count: int = 0
@@ -108,6 +109,8 @@ class RunControl:
 
     def check_provider(self):
         self.check()
+        if not self.provider_calls_enabled:
+            raise PolicyStop("provider_calls_disabled", Outcome.DEPENDENCY)
         if self.provider_calls >= self.policy.max_provider_calls:
             raise PolicyStop("provider_call_budget_exhausted", Outcome.BUDGET)
 

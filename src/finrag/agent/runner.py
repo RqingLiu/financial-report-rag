@@ -27,8 +27,13 @@ def execute(
     cancelled=None,
     trace=None,
     control=None,
+    prepared_plan=None,
+    conversation_planning=None,
+    finalize=True,
 ):
     if config.engine == "sequential":
+        if conversation_planning is not None or prepared_plan is not None or not finalize:
+            raise ValueError("conversation_handoff_requires_graph_engine")
         from finrag.agent.reference import execute as sequential
 
         if policy is not None or cancelled is not None:
@@ -47,6 +52,20 @@ def execute(
     from finrag.agent.graph import build_graph, error_outcome
     from finrag.serving.resources import safe_failure
 
+    cutoff = None
+    if conversation_planning is not None:
+        from finrag.agent.conversation_cutoff import resolve_cutoff
+
+        cutoff = resolve_cutoff(
+            request.question, request.as_of, locked=conversation_planning.cutoff_locked
+        )
+        if cutoff.effective != request.as_of:
+            confirmed = request.confirmed_context
+            if confirmed and confirmed.get("as_of"):
+                confirmed = {**confirmed, "as_of": cutoff.effective.isoformat()}
+            request = request.model_copy(
+                update={"as_of": cutoff.effective, "confirmed_context": confirmed}
+            )
     trace, control = lifecycle(
         request,
         config,
@@ -63,6 +82,16 @@ def execute(
     ctx = RunContext(
         config, store, TracedModel(llm, trace), embedder, ce, trace, control, do_generate
     )
+    if prepared_plan is not None and conversation_planning is not None:
+        raise ValueError("conversation_planning_cannot_bypass_validation")
+    ctx.prepared_plan = prepared_plan
+    ctx.conversation_planning = conversation_planning
+    ctx.conversation_cutoff = cutoff
+    if cutoff is not None:
+        data["conversation_cutoff"] = cutoff.trace()
+        data["inputs"].update(
+            as_of=request.as_of.isoformat(), confirmed_context=request.confirmed_context
+        )
     final = {}
     try:
         with tracing_context(enabled=False), bind_control(control):
@@ -75,6 +104,8 @@ def execute(
         exc = terminal_failure(exc, control)
         data.update(status="error", error=safe_failure(exc))
         final = {"outcome": error_outcome(exc)}
+    if not finalize:
+        return data, final, ctx.transitions
     final = release_unused(trace, control, final)
     finish(trace, control, final, ctx.transitions)
     return data

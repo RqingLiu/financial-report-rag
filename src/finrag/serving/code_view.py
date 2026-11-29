@@ -18,6 +18,10 @@ COMPONENTS = {
         ("providers/llm.py", "Budget.reserve", "唯一账本中的请求/批次/累计金额及答案预留"),
         ("providers/llm.py", "PaidClient.post", "付费尝试、HTTP时限和保守结算"),
     ],
+    "scope_gate": [
+        ("agent/scope_gate.py", "standalone_scope_reply", "独立请求在查财报目录前做窄范围检查")
+    ],
+    "evidence_gate": [("agent/nodes.py", "evidence_gate", "无证据时停止生成")],
     "catalog_snapshot": [
         (
             "retrieval/store.py",
@@ -28,6 +32,11 @@ COMPONENTS = {
     ],
     "query_plan": [
         ("agent/planner.py", "plan_request", "构造提示、调用模型、缓存与一次修复"),
+        (
+            "agent/conversation_planning.py",
+            "plan_conversation_request",
+            "读取会话历史与任务焦点，输出独立意图和检索计划",
+        ),
         ("agent/planner.py", "validate_plan", "校验公司、财年、证据需求与任务预算"),
         ("agent/scope.py", "report_year_constraints", "提取显式财年范围与排除条件"),
         ("providers/llm.py", "DeepSeek.generate", "共享 DeepSeek API 适配与计费"),
@@ -105,6 +114,47 @@ COMPONENTS = {
     ],
 }
 
+
+COMPONENTS["conversation"] = [
+    ("agent/conversation.py", "prepare_research_turn", "构造多轮 planner 输入"),
+    (
+        "serving/conversations.py",
+        "ConversationRepository.recent_history",
+        "按序读取指定会话已提交的最近两轮",
+    ),
+    ("agent/conversation.py", "ExistingTurnExecutor.__call__", "运行共享问答图并投影可持久化结果"),
+    ("agent/conversation.py", "build_conversation_graph", "外层 LangGraph prepare / execute_turn"),
+    ("agent/conversation.py", "ConversationCoordinator.submit", "fresh turn、统一控制、防重与提交"),
+    (
+        "serving/conversation_api.py",
+        "register_conversations",
+        "会话 HTTP / SSE、所有权、取消与读取",
+    ),
+    ("serving/conversations.py", "ConversationRepository.complete", "原子提交范围、澄清与证据来源"),
+]
+COMPONENTS["conversation_fixture"] = [
+    (
+        "agent/conversation_mock.py",
+        "MockConversationPolicy.prepare",
+        "声明的范围/路由策略，非真实语义模型",
+    ),
+    (
+        "agent/conversation_mock.py",
+        "MockConversationPolicy.__call__",
+        "逐阶段执行澄清、证据校验、缺项与固定渲染",
+    ),
+    ("agent/conversation_mock.py", "observed", "实际阶段耗时、输入输出与源码位置"),
+]
+COMPONENTS["conversation_evidence"] = [
+    ("agent/conversation_evidence.py", "validate_reference", "文档/发布/哈希/span/日期/范围验证"),
+    ("agent/conversation_evidence.py", "merge_references", "统一预算、去重与 turn-local 引用"),
+    ("agent/conversation_evidence.py", "validate_gaps", "有界缺项任务与范围校验"),
+    (
+        "agent/conversation_evidence.py",
+        "PublishedSourceReader.read",
+        "现有 LiveStore 只读源文适配，Mock 页面未启用",
+    ),
+]
 
 NODE_COMPONENTS = {
     "catalog": ("catalog", "catalog_snapshot"),

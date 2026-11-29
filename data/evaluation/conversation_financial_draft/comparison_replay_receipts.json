@@ -1,0 +1,31 @@
+{
+  "version": "comparison-state-v1",
+  "description": "Typed stand-ins for a user's confirmed scope change. Messages, labels and original fixed rewrite/summary receipts are unchanged.",
+  "state_patches": {
+    "S01.T02": {
+      "set": {
+        "ticker": "AMD",
+        "metric": "经营利润",
+        "business_scope": "Client and Gaming",
+        "base_fiscal_year": 2024,
+        "presentation": "restated",
+        "source_document_id": "AMD_FY2025",
+        "unit": "USD million"
+      }
+    }
+  },
+  "comparison_probes": {
+    "S01.T13": {
+      "anchor": "S01.T02",
+      "source_id": "AMD25.721",
+      "table_section": "Operating income (loss):",
+      "current_fiscal_year": 2025,
+      "metric": "经营利润",
+      "presentation": "restated"
+    }
+  },
+  "common_routes": {
+    "D02.T02": "transform",
+    "D05.T03": "filing_metadata"
+  }
+}

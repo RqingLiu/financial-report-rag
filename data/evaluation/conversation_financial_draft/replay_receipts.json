@@ -1,0 +1,490 @@
+{
+  "version": "fixed-prefix-v1",
+  "kind": "author_supplied_offline_rewrite_receipts",
+  "rewrites": {
+    "D01.T01": {
+      "standalone_question": "NVDA FY2024 至 FY2026 的年度数据中心收入各是多少？",
+      "required_markers": [
+        "NVDA",
+        "FY2024",
+        "FY2026",
+        "数据中心",
+        "收入"
+      ]
+    },
+    "D01.T02": {
+      "standalone_question": "NVDA FY2024 至 FY2026 年度数据中心收入的同比增速是否逐年加快？",
+      "required_markers": [
+        "NVDA",
+        "FY2024",
+        "FY2026",
+        "数据中心",
+        "同比"
+      ]
+    },
+    "D01.T03": {
+      "standalone_question": "只用 NVDA FY2024 至 FY2026 的 10-K（排除季报），能否定位数据中心收入季度增速拐点？",
+      "required_markers": [
+        "NVDA",
+        "FY2024",
+        "FY2026",
+        "10-K",
+        "排除季报",
+        "季度"
+      ],
+      "forbidden_markers": [
+        "扩大到 10-Q"
+      ]
+    },
+    "D02.T01": {
+      "standalone_question": "MU FY2026 各 HBM4 规格是否已量产？",
+      "required_markers": [
+        "MU",
+        "FY2026",
+        "HBM4",
+        "量产"
+      ]
+    },
+    "D02.T02": {
+      "standalone_question": "",
+      "required_markers": []
+    },
+    "D02.T03": {
+      "standalone_question": "MU FY2026 的 HBM4 是否为 HBM 出货最多的规格？",
+      "required_markers": [
+        "MU",
+        "FY2026",
+        "HBM4",
+        "出货"
+      ]
+    },
+    "D03.T01": {
+      "standalone_question": "AMD FY2025 数据中心分部做了多少收入？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "数据中心",
+        "收入"
+      ]
+    },
+    "D03.T02": {
+      "standalone_question": "比较 AMD FY2025 数据中心分部收入与 NVDA FY2026 数据中心终端市场收入，保留两种口径。",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "NVDA",
+        "FY2026",
+        "数据中心",
+        "收入"
+      ]
+    },
+    "D03.T03": {
+      "standalone_question": "用 AMD FY2025 与 NVDA FY2026 的数据中心收入合计作分母，能否得出市场份额？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "NVDA",
+        "FY2026",
+        "数据中心",
+        "市场份额"
+      ]
+    },
+    "D04.T01": {
+      "standalone_question": "AMD FY2025 Client 与 Gaming 业务收入各是多少？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "Client",
+        "Gaming",
+        "收入"
+      ]
+    },
+    "D04.T02": {
+      "standalone_question": "查 AMD FY2025 Client and Gaming 合并分部经营利润。",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "Client",
+        "Gaming",
+        "合并分部",
+        "经营利润"
+      ]
+    },
+    "D04.T03": {
+      "standalone_question": "用 AMD FY2025 10-K 的 FY2024 重述列，计算 Client and Gaming 合并分部经营利润差额。",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "FY2024",
+        "重述",
+        "合并分部",
+        "经营利润"
+      ]
+    },
+    "D05.T01": {
+      "standalone_question": "截至 2024-02-21，NVDA FY2024 年报估计推理占数据中心收入多少？",
+      "required_markers": [
+        "NVDA",
+        "2024-02-21",
+        "数据中心",
+        "推理"
+      ]
+    },
+    "D05.T02": {
+      "standalone_question": "截至 2024-02-21，NVDA 下一代产品的供应受限是实际情况还是预期？",
+      "required_markers": [
+        "NVDA",
+        "2024-02-21",
+        "下一代",
+        "预期"
+      ]
+    },
+    "D05.T03": {
+      "standalone_question": "将 NVDA FY2024 10-K 的资料截止日回拨至 2024-02-20，仅按披露元数据判断文件资格。",
+      "required_markers": [
+        "NVDA",
+        "FY2024",
+        "2024-02-20",
+        "披露"
+      ]
+    },
+    "D06.T01": {
+      "standalone_question": "MU FY2025 与 FY2026 的期末库存是增加了吗？",
+      "required_markers": [
+        "MU",
+        "FY2025",
+        "FY2026",
+        "期末库存"
+      ]
+    },
+    "D06.T02": {
+      "standalone_question": "按实际财年天数比较 MU FY2025 与 FY2026 的库存周转天数，纳入期初与期末库存和同期成本。",
+      "required_markers": [
+        "MU",
+        "FY2025",
+        "FY2026",
+        "周转天数",
+        "实际财年天数"
+      ]
+    },
+    "D06.T03": {
+      "standalone_question": "只用 MU FY2025 与 FY2026 的年报，能否判断库存周转天数的季度拐点？",
+      "required_markers": [
+        "MU",
+        "FY2025",
+        "FY2026",
+        "年报",
+        "季度"
+      ]
+    },
+    "D07.T01": {
+      "standalone_question": "算 AMD FY2025 的自由现金流：总经营现金流减现金购建固定资产，含终止经营。",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "经营现金流",
+        "固定资产",
+        "终止经营"
+      ]
+    },
+    "D07.T02": {
+      "standalone_question": "保留 AMD FY2025，补 NVDA FY2026：都按总经营现金流减现金购建固定资产，含终止经营。",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "NVDA",
+        "FY2026",
+        "固定资产",
+        "终止经营"
+      ],
+      "forbidden_markers": [
+        "改用合并支出"
+      ]
+    },
+    "D07.T03": {
+      "standalone_question": "只对 NVDA FY2026 允许扣减固定资产与无形资产的合列现金支出，单独标明代理，AMD 口径维持固定资产单项。",
+      "required_markers": [
+        "NVDA",
+        "FY2026",
+        "无形资产",
+        "AMD",
+        "固定资产单项"
+      ]
+    },
+    "D08.T01": {
+      "standalone_question": "MU FY2024 比 FY2023 的合并毛利增加多少？",
+      "required_markers": [
+        "MU",
+        "FY2024",
+        "FY2023",
+        "毛利"
+      ]
+    },
+    "D08.T02": {
+      "standalone_question": "判断 MU FY2023–FY2024 的库存减记影响属于直接转回还是低成本结转，并计算毛利桥接。",
+      "required_markers": [
+        "MU",
+        "FY2023",
+        "FY2024",
+        "库存减记",
+        "毛利"
+      ]
+    },
+    "D08.T03": {
+      "standalone_question": "MU FY2023–FY2024 毛利改善扣除库存减记净影响后的剩余，能否全部归因于需求？",
+      "required_markers": [
+        "MU",
+        "FY2023",
+        "FY2024",
+        "剩余",
+        "需求"
+      ]
+    },
+    "D09.T01": {
+      "standalone_question": "NVDA FY2024 至 FY2026 年报中直接客户收入集中度怎么变？",
+      "required_markers": [
+        "NVDA",
+        "FY2024",
+        "FY2026",
+        "直接客户"
+      ]
+    },
+    "D09.T02": {
+      "standalone_question": "基于 NVDA 三份年报的直接客户披露，先说明是否能判断采购后自用或转售；具体年份可追问。",
+      "required_markers": [
+        "NVDA",
+        "直接客户",
+        "自用",
+        "转售"
+      ],
+      "forbidden_markers": [
+        "给出客户名字"
+      ]
+    },
+    "D09.T03": {
+      "standalone_question": "NVDA FY2026 披露的两家匿名直接客户能否确定为最终用户？不用猜测身份。",
+      "required_markers": [
+        "NVDA",
+        "FY2026",
+        "直接客户",
+        "最终用户",
+        "不用猜"
+      ]
+    },
+    "D10.T01": {
+      "standalone_question": "NVDA FY2026 的 H20 出口限制已确认费用是多少？",
+      "required_markers": [
+        "NVDA",
+        "FY2026",
+        "H20",
+        "费用"
+      ]
+    },
+    "D10.T02": {
+      "standalone_question": "并列 NVDA FY2026 H20 和 AMD FY2025 MI308 已确认出口相关费用，保留 AMD 初始额、冲回额和净额。",
+      "required_markers": [
+        "NVDA",
+        "FY2026",
+        "H20",
+        "AMD",
+        "FY2025",
+        "MI308",
+        "已确认"
+      ]
+    },
+    "D10.T03": {
+      "standalone_question": "NVDA H20 与 AMD MI308 已确认费用，能否作为各自未来损失上限？",
+      "required_markers": [
+        "NVDA",
+        "H20",
+        "AMD",
+        "MI308",
+        "损失上限"
+      ]
+    },
+    "D11.T01": {
+      "standalone_question": "AWS FY2025 比 FY2024 多了多少分部净销售额？",
+      "required_markers": [
+        "AWS",
+        "FY2025",
+        "FY2024",
+        "销售"
+      ]
+    },
+    "D11.T02": {
+      "standalone_question": "AWS FY2025 相比 FY2024 的经营利润率有何变化？",
+      "required_markers": [
+        "AWS",
+        "FY2025",
+        "FY2024",
+        "经营利润率"
+      ]
+    },
+    "D11.T03": {
+      "standalone_question": "AWS FY2025 的分部经营利润率能否作为 AI 子业务利润率？",
+      "required_markers": [
+        "AWS",
+        "FY2025",
+        "经营利润率",
+        "AI"
+      ]
+    },
+    "D12.T01": {
+      "standalone_question": "Google Cloud FY2025 的收入和经营利润是多少？",
+      "required_markers": [
+        "Google Cloud",
+        "FY2025",
+        "收入",
+        "经营利润"
+      ]
+    },
+    "D12.T02": {
+      "standalone_question": "Google Cloud FY2025 经营利润率比 FY2024 变动多少个百分点？",
+      "required_markers": [
+        "Google Cloud",
+        "FY2025",
+        "FY2024",
+        "经营利润率"
+      ]
+    },
+    "D12.T03": {
+      "standalone_question": "Alphabet 如何解释 Google Cloud FY2025 相对 FY2024 的经营利润变化，能把经营利润率变化全部归因于 AI 吗？",
+      "required_markers": [
+        "Google Cloud",
+        "FY2025",
+        "FY2024",
+        "AI",
+        "经营利润率"
+      ]
+    },
+    "S01.T01": {
+      "standalone_question": "AMD FY2025 Client 与 Gaming 业务收入各是多少？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "Client",
+        "Gaming",
+        "收入"
+      ]
+    },
+    "S01.T02": {
+      "standalone_question": "以 AMD FY2024 重述的 Client and Gaming 合并分部经营利润作为基准。",
+      "required_markers": [
+        "AMD",
+        "FY2024",
+        "重述",
+        "合并分部",
+        "经营利润"
+      ]
+    },
+    "S01.T03": {
+      "standalone_question": "AMD FY2025 财年在哪一天结束？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "结束"
+      ]
+    },
+    "S01.T04": {
+      "standalone_question": "只回答 AMD FY2025 数据中心分部收入。",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "数据中心",
+        "收入"
+      ]
+    },
+    "S01.T05": {
+      "standalone_question": "AMD FY2024 数据中心分部收入是多少？",
+      "required_markers": [
+        "AMD",
+        "FY2024",
+        "数据中心",
+        "收入"
+      ]
+    },
+    "S01.T06": {
+      "standalone_question": "AMD FY2025 相较 FY2024 数据中心分部收入增加多少？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "FY2024",
+        "数据中心",
+        "收入"
+      ]
+    },
+    "S01.T07": {
+      "standalone_question": "AMD FY2025 Embedded 分部营业收入是多少？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "Embedded",
+        "收入"
+      ]
+    },
+    "S01.T08": {
+      "standalone_question": "AMD FY2024 Embedded 分部营业收入是多少？",
+      "required_markers": [
+        "AMD",
+        "FY2024",
+        "Embedded",
+        "收入"
+      ]
+    },
+    "S01.T09": {
+      "standalone_question": "AMD Embedded 分部收入 FY2025 相比 FY2024 是升还是降？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "FY2024",
+        "Embedded",
+        "收入"
+      ]
+    },
+    "S01.T10": {
+      "standalone_question": "只列 AMD FY2025 合并总收入。",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "合并总收入"
+      ]
+    },
+    "S01.T11": {
+      "standalone_question": "把 AMD FY2025 合并总收入换算成十亿美元。",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "合并总收入",
+        "十亿美元"
+      ]
+    },
+    "S01.T12": {
+      "standalone_question": "AMD FY2025 全公司合并经营利润是多少？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "合并经营利润"
+      ]
+    },
+    "S01.T13": {
+      "standalone_question": "AMD FY2025 Client and Gaming 合并分部经营利润，比 FY2024 重述基准高多少？",
+      "required_markers": [
+        "AMD",
+        "FY2025",
+        "FY2024",
+        "Client",
+        "Gaming",
+        "合并分部",
+        "经营利润",
+        "重述"
+      ],
+      "source_turn_ids": [
+        "S01.T02",
+        "S01.T12"
+      ]
+    }
+  },
+  "summary_receipts": {
+    "S01.T02": "AMD 的 Client and Gaming 合并分部经营利润是比较口径，FY2024 重述基准为 1,187 百万美元。"
+  }
+}

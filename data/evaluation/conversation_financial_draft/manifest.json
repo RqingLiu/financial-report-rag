@@ -1,0 +1,38 @@
+{
+  "version": "e0-review-v0.2",
+  "review_status": "draft_pending_human_review",
+  "counts": {
+    "development_dialogues": 12,
+    "development_turns": 36,
+    "stress_dialogues": 1,
+    "stress_turns": 13,
+    "documents": 8,
+    "source_spans": 33,
+    "numeric_checks": 16,
+    "expected_outcomes": {
+      "answer": 41,
+      "partial_answer": 2,
+      "insufficient_evidence": 6,
+      "clarify": 0
+    }
+  },
+  "dataset_origin": "authored dialogue with authentic SEC 10-K evidence",
+  "file_sha256": {
+    "inputs.jsonl": "80a5534ef8519efef264f3c3d216f8fc041d8255c3d0b5b63c5249fb94917baf",
+    "labels.jsonl": "7b048bb9a2574a5190a8f9e54e1b41521ed079b36b8fdbba2c6a7ad3518ad0c0",
+    "source_catalog.jsonl": "2dfa4cbb2dc4779d7135dea6ce391104abffd7b0ecb8a635c449cab86306ffdd"
+  },
+  "verified_sources": "local raw HTML SHA-256 / parsed block character offsets / filing cutoff / annotated Decimal arithmetic",
+  "review_revision": {
+    "date": "2026-11-22",
+    "updated_turn_ids": [
+      "D05.T03",
+      "D09.T02",
+      "S01.T02",
+      "S01.T13"
+    ],
+    "confirmed_unchanged_dialogue_ids": [
+      "D07"
+    ]
+  }
+}

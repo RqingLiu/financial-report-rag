@@ -2,6 +2,8 @@
 
 | Entry | Role | Command |
 | --- | --- | --- |
+| [conversation_financial_draft/README.md](conversation_financial_draft/README.md) | E0 authored multi-turn questions grounded in actual SEC filings, pending review | Review the 12 standard dialogues and one long-history case by turn ID |
+| [conversation_foundation/README.md](conversation_foundation/README.md) | Synthetic F7 state/source/fault contracts: 10 dialogues / 39 turns; not financial gold | `python -m finrag.evaluation conversations --output reports/current/conversation_foundation_example` |
 | `golden_v2/` | Reviewed answers/qrels/numeric checks for 20 compound development questions | `python -m finrag.evaluation check-data --dataset compound` |
 | `golden_v3/` | 81 canonical intent derivatives, with scoped answers/labels; pending review | `python -m finrag.evaluation check-data --dataset intents` / `build-intents` |
 | [pilot/README.md](pilot/README.md) | Accepted pilot: 12 canonical + 12 raw mock + 6 boundary + 3 explicit clarification continuations | `python -m finrag.evaluation validate-set --dataset data/evaluation/pilot`; offline `diagnose` / `compare` |

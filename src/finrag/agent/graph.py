@@ -115,7 +115,7 @@ def wrap(name, function):
 
 
 def after_plan(state: RunState, runtime: Runtime[RunContext]):
-    if state.get("error") or state["plan"].action != "retrieve":
+    if state.get("error") or not state.get("plan") or state["plan"].action != "retrieve":
         return END
     return "regroup" if runtime.context.config.regroup else "retrieve"
 
@@ -147,7 +147,7 @@ def build_graph():
         graph.add_node(name, wrap(name, getattr(nodes, function)))
     graph.add_edge(START, "catalog")
     graph.add_conditional_edges(
-        "catalog", lambda s: END if s.get("error") else "plan", [END, "plan"]
+        "catalog", lambda s: END if s.get("error") or s.get("outcome") else "plan", [END, "plan"]
     )
     graph.add_conditional_edges("plan", after_plan, [END, "regroup", "retrieve"])
     for source, dest in [

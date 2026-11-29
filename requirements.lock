@@ -57,3 +57,7 @@ uvicorn==0.54.0
 websockets==17.4
 xxhash==4.0.2
 zstandard==0.25.0
+
+# Additive conversation persistence; verified 2026-11-16.
+langgraph-checkpoint-postgres==3.2.1
+psycopg-pool==3.3.1

@@ -81,7 +81,9 @@ def stage_metrics(case, trace):
 
 
 def response_text(trace):
-    answer = (trace.get("generation") or {}).get("answer")
+    answer = (trace.get("generation") or {}).get("answer") or (
+        trace.get("metadata_response") or {}
+    ).get("answer")
     if answer:
         return answer
     plan = trace.get("plan") or {}

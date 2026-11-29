@@ -261,49 +261,67 @@ JSON结构示例（值仅作格式示意，不能当本题实体）：
 """
 
 
-def validate_plan(plan, request, catalog, config, *, require_temporal_scope=False):
-    text = (
-        request.question
-        + "\n"
-        + request.reading_context
-        + "\n"
-        + json.dumps(request.confirmed_context or {}, ensure_ascii=False)
+def validate_plan(
+    plan,
+    request,
+    catalog,
+    config,
+    *,
+    require_temporal_scope=False,
+    inherited_provenance="",
+    retained_scopes=(),
+):
+    request_text = request.question + "\n" + request.reading_context
+    explicit_text = (
+        request_text + "\n" + json.dumps(request.confirmed_context or {}, ensure_ascii=False)
     )
-    if plan.as_of > request.as_of or (plan.as_of < request.as_of and str(plan.as_of) not in text):
+    text = explicit_text + ("\n" + inherited_provenance if inherited_provenance else "")
+    if plan.as_of > request.as_of or (
+        plan.as_of < request.as_of and str(plan.as_of) not in explicit_text
+    ):
         raise PlanRejected("cutoff_changed_without_user_evidence")
     selected = {s.ticker for s in plan.companies}
     excluded = set(plan.excluded_tickers)
+    covered_companies = selected | {scope.ticker for scope in retained_scopes}
+    years_by_company = {}
+    for scope in [*plan.companies, *retained_scopes]:
+        years_by_company.setdefault(scope.ticker, set()).update(scope.report_years)
     confirmed = request.confirmed_context or {}
-    confirmed_companies = {
-        r["ticker"]: set(r["report_years"]) for r in confirmed.get("companies", [])
-    }
-    if len(confirmed_companies) != len(confirmed.get("companies", [])):
+    company_rows = confirmed.get("companies") or []
+    confirmed_companies = {r["ticker"]: set(r["report_years"]) for r in company_rows}
+    if len(confirmed_companies) != len(company_rows):
         raise PlanRejected("duplicate_confirmed_company")
     if confirmed.get("ticker"):
         confirmed_companies.setdefault(
             confirmed["ticker"], set(confirmed.get("report_years") or [])
         )
     confirmed_exclusions = set(confirmed.get("excluded_tickers", []))
-    if excluded - catalog.mentions(text) - confirmed_exclusions:
+    if excluded - catalog.mentions(explicit_text) - confirmed_exclusions:
         raise PlanRejected("unsupported_exclusion")
-    if len(selected) != len(plan.companies) or selected & excluded:
+    if len(selected) != len(plan.companies) or covered_companies & excluded:
         raise PlanRejected("duplicate_or_excluded_company")
     if selected - set(catalog.companies) and plan.action == "retrieve":
         raise PlanRejected("unknown_company_selected")
-    if catalog.explicit_exclusions(text) - excluded or selected & catalog.explicit_exclusions(text):
+    if catalog.explicit_exclusions(explicit_text) - excluded:
         raise PlanRejected("explicit_exclusion_lost")
     # Non-retrieval outcomes can explicitly explain unresolved companies.
-    if catalog.mentions(text) - selected - excluded and plan.action == "retrieve":
+    if catalog.mentions(explicit_text) - covered_companies - excluded and plan.action == "retrieve":
         raise PlanRejected("explicit_company_lost")
-    if plan.action == "retrieve" and selected - catalog.mentions(text) - set(confirmed_companies):
+    if plan.action == "retrieve" and covered_companies - catalog.mentions(text) - set(
+        confirmed_companies
+    ):
         document = catalog.by_id.get(confirmed.get("report_document_id"))
-        if document is None or selected - catalog.mentions(text) != {document.ticker}:
+        if document is None or covered_companies - catalog.mentions(text) != {document.ticker}:
             raise PlanRejected("unrequested_company_selected")
-    if confirmed_companies and plan.action == "retrieve" and selected != set(confirmed_companies):
+    if (
+        confirmed_companies
+        and plan.action == "retrieve"
+        and covered_companies != set(confirmed_companies)
+    ):
         raise PlanRejected("confirmed_company_scope_changed")
-    if confirmed_exclusions - excluded or selected & confirmed_exclusions:
+    if confirmed_exclusions - excluded:
         raise PlanRejected("confirmed_exclusion_lost")
-    for scope in plan.companies:
+    for scope in [*plan.companies, *retained_scopes]:
         if scope.source_mention not in text:
             raise PlanRejected("company_mention_not_in_request")
         if plan.action == "retrieve":
@@ -317,7 +335,7 @@ def validate_plan(plan, request, catalog, config, *, require_temporal_scope=Fals
             if matched != {scope.ticker} and not opaque_confirmation:
                 raise PlanRejected("company_mention_alias_mismatch")
             fixed_years = confirmed_companies.get(scope.ticker)
-            if fixed_years and set(scope.report_years) != fixed_years:
+            if fixed_years and years_by_company[scope.ticker] != fixed_years:
                 raise PlanRejected("confirmed_report_year_changed")
         available = {
             f.fiscal_year
@@ -330,29 +348,25 @@ def validate_plan(plan, request, catalog, config, *, require_temporal_scope=Fals
         raise PlanRejected("confirmed_cutoff_changed")
     if confirmed.get("report_document_id"):
         filing = next((f for f in catalog.filings if f.id == confirmed["report_document_id"]), None)
-        if filing is None or selected != {filing.ticker}:
+        if filing is None or covered_companies != {filing.ticker}:
             raise PlanRejected("confirmed_report_scope_changed")
-        if next(s for s in plan.companies if s.ticker == filing.ticker).report_years != [
-            filing.fiscal_year
-        ]:
+        if years_by_company[filing.ticker] != {filing.fiscal_year}:
             raise PlanRejected("confirmed_report_year_changed")
     report_syntax = re.search(
         r"年报|年度报告|\b(?:10-K|annual\s+reports?|reports?)\b",
-        request.question + "\n" + request.reading_context,
+        request_text,
         re.IGNORECASE,
     )
     if plan.action == "retrieve" and (plan.period_basis != "fact_fy" or report_syntax):
         try:
-            required, excluded_years = report_year_constraints(
-                request.question + "\n" + request.reading_context, catalog.companies
-            )
+            required, excluded_years = report_year_constraints(request_text, catalog.companies)
         except ValueError as exc:
             raise PlanRejected(str(exc)) from None
-        for scope in plan.companies:
-            if set(scope.report_years) & excluded_years.get(scope.ticker, set()):
+        for ticker, years in years_by_company.items():
+            if years & excluded_years.get(ticker, set()):
                 raise PlanRejected("explicit_report_year_exclusion_lost")
-            wanted = required.get(scope.ticker, set()) - excluded_years.get(scope.ticker, set())
-            if not wanted.issubset(set(scope.report_years)):
+            wanted = required.get(ticker, set()) - excluded_years.get(ticker, set())
+            if not wanted.issubset(years):
                 raise PlanRejected("explicit_report_year_lost")
     need_ids, task_ids = {n.id for n in plan.needs}, {t.id for t in plan.tasks}
     if len(need_ids) != len(plan.needs) or len(task_ids) != len(plan.tasks):
@@ -392,11 +406,17 @@ def validate_plan(plan, request, catalog, config, *, require_temporal_scope=Fals
         raise PlanRejected("nonretrieval_tasks")
     if plan.action == "clarify" and not plan.clarification_questions:
         raise PlanRejected("missing_clarification_question")
-    validate_temporal_scope(plan, request, catalog, required=require_temporal_scope)
+    validate_temporal_scope(
+        plan,
+        request,
+        catalog,
+        required=require_temporal_scope,
+        inherited_provenance=inherited_provenance,
+    )
     return plan
 
 
-def validate_temporal_scope(plan, request, catalog, *, required=False):
+def validate_temporal_scope(plan, request, catalog, *, required=False, inherited_provenance=""):
     scope = plan.temporal_scope
     if scope is None:
         if required:
@@ -406,7 +426,8 @@ def validate_temporal_scope(plan, request, catalog, *, required=False):
         raise PlanRejected("empty_temporal_scope")
     sources = {
         "user_question": request.question,
-        "reading_context": request.reading_context,
+        "reading_context": request.reading_context
+        + ("\n" + inherited_provenance if inherited_provenance else ""),
         "confirmed_context": json.dumps(request.confirmed_context or {}, ensure_ascii=False),
     }
     if scope.source in sources:
@@ -440,6 +461,37 @@ def validate_temporal_scope(plan, request, catalog, *, required=False):
 
 
 def plan_request(request, catalog, config, llm, cache_dir):
+    def check(plan):
+        validate_plan(plan, request, catalog, config, require_temporal_scope=True)
+
+    return _plan_with_contract(
+        request,
+        catalog,
+        config,
+        llm,
+        cache_dir,
+        response_type=Plan,
+        check=check,
+        version=PLANNER_VERSION,
+        prompt=PLANNER_PROMPT,
+    )
+
+
+def _plan_with_contract(
+    request,
+    catalog,
+    config,
+    llm,
+    cache_dir,
+    *,
+    response_type,
+    check,
+    version,
+    prompt,
+    conversation=None,
+    repair_guidance="",
+    should_cache=None,
+):
     metadata = catalog.metadata(request.as_of)
     encoded = json.dumps(metadata, ensure_ascii=False)
     if token_count(encoded) > config.max_catalog_tokens:
@@ -453,17 +505,22 @@ def plan_request(request, catalog, config, llm, cache_dir):
             + json.dumps(request.confirmed_context or {}, ensure_ascii=False)
         )
         mentioned = catalog.mentions(text)
+        if conversation is not None:
+            mentioned.update(catalog.mentions(json.dumps(conversation, ensure_ascii=False)))
         metadata = [r for r in metadata if r["ticker"] in mentioned]
         if (
             not metadata
             or token_count(json.dumps(metadata, ensure_ascii=False)) > config.max_catalog_tokens
         ):
             raise PlanRejected("catalog_capacity_exceeded_narrow_company_scope")
-    response_contract = Plan.model_json_schema()
-    response_contract["required"].append("temporal_scope")
-    response_contract["properties"]["temporal_scope"] = {"$ref": "#/$defs/TemporalScope"}
+    response_contract = response_type.model_json_schema()
+    research_contract = (
+        response_contract if conversation is None else response_contract["$defs"]["Plan"]
+    )
+    research_contract["required"].append("temporal_scope")
+    research_contract["properties"]["temporal_scope"] = {"$ref": "#/$defs/TemporalScope"}
     messages = [
-        {"role": "system", "content": PLANNER_PROMPT},
+        {"role": "system", "content": prompt},
         {
             "role": "user",
             "content": json.dumps(
@@ -471,24 +528,25 @@ def plan_request(request, catalog, config, llm, cache_dir):
                     "request": request.model_dump(mode="json"),
                     "catalog": metadata,
                     "response_contract": response_contract,
+                    **({"conversation": conversation} if conversation is not None else {}),
                 },
                 ensure_ascii=False,
             ),
         },
     ]
-    key = digest(json.dumps([PLANNER_VERSION, messages], ensure_ascii=False))
+    key = digest(json.dumps([version, messages], ensure_ascii=False))
     path = Path(cache_dir) / f"{key}.json"
     cached = path.exists()
     if cached:
         result = json.loads(path.read_text())
-        plan = Plan.model_validate_json(result["answer"])
-        validate_plan(plan, request, catalog, config, require_temporal_scope=True)
+        plan = response_type.model_validate_json(result["answer"])
+        plan = check(plan) or plan
         return plan, {
             "cached": True,
             "cache_key": key,
             "api_result": result,
             "messages": messages,
-            "prompt_version": PLANNER_VERSION,
+            "prompt_version": version,
             "repairs": 0,
         }
     repairs = 0
@@ -503,7 +561,7 @@ def plan_request(request, catalog, config, llm, cache_dir):
             raise PlanRejected("planner_response_truncated")
         try:
             try:
-                plan = Plan.model_validate_json(result["answer"])
+                plan = response_type.model_validate_json(result["answer"])
             except ValidationError as exc:
                 # Field locations/types help the single repair; never echo input values.
                 fields = [
@@ -511,7 +569,7 @@ def plan_request(request, catalog, config, llm, cache_dir):
                     for e in exc.errors(include_input=False, include_url=False)[:12]
                 ]
                 raise PlanRejected("planner_schema_invalid: " + json.dumps(fields)) from None
-            validate_plan(plan, request, catalog, config, require_temporal_scope=True)
+            plan = check(plan) or plan
         except PlanRejected as exc:
             if attempt == 1:
                 raise
@@ -523,17 +581,19 @@ def plan_request(request, catalog, config, llm, cache_dir):
                     "role": "user",
                     "content": "上一份json未通过业务校验："
                     + str(exc)
-                    + "。只修复该计划，不更改原问/已确认约束；每个need必须映射到任务；排除字段只放明确排除的公司。返回完整json。",
+                    + "。只修复该计划，不更改原问/已确认约束；每个need必须映射到任务；排除字段只放明确排除的公司。返回完整json。"
+                    + repair_guidance,
                 },
             ]
             continue
-        atomic_json(path, result)
+        if should_cache is None or should_cache(plan):
+            atomic_json(path, result)
         return plan, {
             "cached": False,
             "cache_key": key,
             "api_result": result,
             "messages": messages,
-            "prompt_version": PLANNER_VERSION,
+            "prompt_version": version,
             "repairs": repairs,
         }
     raise PlanRejected("planner_validation_failed")

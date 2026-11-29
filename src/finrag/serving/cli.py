@@ -19,6 +19,9 @@ def main():
     p.add_argument("--config", type=Path, default=ROOT / "configs/serving.json")
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("init")
+    a = sub.add_parser("conversation-db", help="explicit conversation schema setup/inspection")
+    a.add_argument("--action", choices=["plan", "setup", "inspect"], default="plan")
+    a.add_argument("--live", action="store_true", help="select the separate live namespace")
     a = sub.add_parser("download", help="fetch pinned SEC source manifests/HTML")
     a.add_argument("--refresh-manifest", action="store_true")
     a = sub.add_parser("ann")
@@ -36,15 +39,59 @@ def main():
     a.add_argument("--retrieve-only", action="store_true")
     a = sub.add_parser("serve")
     a.add_argument("--port", type=int, default=8000)
+    modes = a.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--conversation-mock",
+        action="store_true",
+        help="offline-only conversation UI; paid query endpoints disabled",
+    )
+    modes.add_argument(
+        "--conversation-live", action="store_true", help="enable paid localhost conversation turns"
+    )
     args = p.parse_args()
     try:
+        if args.command == "conversation-db":
+            from finrag.serving.conversation_api import LIVE_SCHEMA
+            from finrag.serving.conversations import ConversationRepository
+
+            repo = ConversationRepository(
+                settings().database_url.get_secret_value(),
+                LIVE_SCHEMA if args.live else "finrag_conversations",
+            )
+            try:
+                result = (
+                    repo.inspect()
+                    if args.action == "inspect"
+                    else repo.setup(dry_run=args.action == "plan")
+                )
+                print(json.dumps(result, indent=2))
+            finally:
+                repo.close()
+            return
         cfg = load_config(args.config)
         if args.command == "serve":
             import uvicorn
 
             from finrag.serving.api import create_app
 
-            uvicorn.run(create_app(cfg), host="127.0.0.1", port=args.port, access_log=False)
+            factory = None
+            if args.conversation_mock or args.conversation_live:
+                from finrag.serving.conversation_api import live_factory, offline_factory
+
+                dsn = settings().database_url.get_secret_value()
+                factory = (
+                    live_factory(dsn, ROOT / "logs/conversations/live", cfg)
+                    if args.conversation_live
+                    else offline_factory(dsn, ROOT / "logs/conversations")
+                )
+            uvicorn.run(
+                create_app(
+                    cfg, conversation_factory=factory, conversation_live=args.conversation_live
+                ),
+                host="127.0.0.1",
+                port=args.port,
+                access_log=False,
+            )
             return
         if args.command == "query":
             cancel = Event()
