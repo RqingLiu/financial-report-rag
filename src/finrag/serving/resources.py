@@ -39,7 +39,7 @@ def safe_failure(exc):
 
 
 @contextmanager
-def resources(config, *, models=True):
+def resources(config, *, models=True, operation_budget=None):
     s = settings()
     with ExitStack() as stack:
         store = LiveStore(s.database_url.get_secret_value(), config, index_config(config))
@@ -52,7 +52,7 @@ def resources(config, *, models=True):
         )
         if not key:
             raise ValueError("generation_key_missing")
-        budget = shared_budget(config)
+        budget = operation_budget if operation_budget is not None else shared_budget(config)
         llm = DeepSeek(key, budget)
         stack.callback(llm.close)
         embedder = DocumentEmbedder(

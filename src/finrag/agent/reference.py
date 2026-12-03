@@ -128,6 +128,7 @@ def execute(
                         model,
                         full_prompt_tokens=config.full_prompt_tokens,
                         answer_prompt=PRECISION_ANSWER_PROMPT,
+                        compact_payload=config.compact_answer_payload,
                     )
                     stage["outputs"] = audit
             with trace.stage(
@@ -147,6 +148,8 @@ def execute(
                     prompt_version=PRECISION_ANSWER_VERSION
                     if config.calculation_tool
                     else ANSWER_VERSION,
+                    inline_calculation=config.inline_calculation,
+                    compact_payload=config.compact_answer_payload,
                 )
                 stage["outputs"] = data["generation"]
             data["status"] = "generated"

@@ -58,8 +58,7 @@ def table_data(element) -> dict:
     }
 
 
-def parse_html(raw: bytes, filing: Filing) -> list[Block]:
-    root = html.fromstring(raw)
+def strip_hidden(root):
     for node in list(root.iter()):
         tag = str(node.tag).lower()
         style = re.sub(r"\s+", "", node.get("style", "").lower())
@@ -67,6 +66,11 @@ def parse_html(raw: bytes, filing: Filing) -> list[Block]:
             "display:none" in style or "visibility:hidden" in style
         ):
             node.drop_tree()
+
+
+def parse_html(raw: bytes, filing: Filing) -> list[Block]:
+    root = html.fromstring(raw)
+    strip_hidden(root)
     body = root.find("body")
     if body is None:
         body = root

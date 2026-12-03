@@ -1,0 +1,230 @@
+{
+  "diagnostic_only": true,
+  "inputs": {
+    "dialogue_id": "H04",
+    "initial_as_of": "2026-03-01",
+    "turns": [
+      {
+        "turn_id": "H04.T01",
+        "message": "以后比较 AMD 合并收入时，先用 FY25 当默认基准。用 10-K 核实一下这个数。"
+      },
+      {
+        "turn_id": "H04.T02",
+        "message": "假设现在只掌握截至 2025-12-31 已经公开的材料。能用刚存的基准和 FY24 比吗？这次先按这个截止。"
+      },
+      {
+        "turn_id": "H04.T03",
+        "message": "沿用这个历史截止。FY24 年报当时已经公开的合并收入是多少？"
+      },
+      {
+        "turn_id": "H04.T04",
+        "message": "把信息范围改回截至 2026-03-01，AMD FY25 合并营业利润是多少？"
+      },
+      {
+        "turn_id": "H04.T05",
+        "message": "用早前存的默认 AMD 合并收入作参照。FY24 比它低多少？"
+      },
+      {
+        "turn_id": "H04.T06",
+        "message": "这个问题临时以 FY23 为基准，FY24 高多少？不要改变长期默认。"
+      }
+    ]
+  },
+  "labels": [
+    {
+      "turn_id": "H04.T01",
+      "family": "future_default_during_historical_revisit",
+      "expected_outcome": "answer",
+      "expected_as_of": "2026-03-01",
+      "behavior": "save_scoped_default",
+      "depends_on": [],
+      "number_check": {
+        "cells": [
+          {
+            "source": "amd-ops25",
+            "row": "Net revenue",
+            "year": 2025
+          }
+        ],
+        "operator": "value",
+        "expected_usd_million": "34639"
+      },
+      "baseline_write": {
+        "source": "amd-ops25",
+        "year": 2025,
+        "name": null,
+        "default": true,
+        "metric_names": [
+          "Net revenue",
+          "Revenue",
+          "consolidated net revenue",
+          "合并净营收",
+          "合并净收入",
+          "合并收入",
+          "合并营收"
+        ],
+        "business_scopes": [
+          "consolidated",
+          "company-wide",
+          "合并",
+          "公司合并",
+          "合并报表",
+          "公司整体"
+        ]
+      }
+    },
+    {
+      "turn_id": "H04.T02",
+      "family": "future_default_during_historical_revisit",
+      "expected_outcome": "source_unavailable",
+      "expected_as_of": "2025-12-31",
+      "behavior": "reject_post_cutoff_default",
+      "depends_on": [
+        "H04.T01"
+      ],
+      "ineligible_source": "amd-ops25"
+    },
+    {
+      "turn_id": "H04.T03",
+      "family": "future_default_during_historical_revisit",
+      "expected_outcome": "answer",
+      "expected_as_of": "2025-12-31",
+      "behavior": "cite_eligible_filing",
+      "depends_on": [
+        "H04.T02"
+      ],
+      "number_check": {
+        "cells": [
+          {
+            "source": "amd-ops24",
+            "row": "Net revenue",
+            "year": 2024
+          }
+        ],
+        "operator": "value",
+        "expected_usd_million": "25785"
+      }
+    },
+    {
+      "turn_id": "H04.T04",
+      "family": "future_default_during_historical_revisit",
+      "expected_outcome": "answer",
+      "expected_as_of": "2026-03-01",
+      "behavior": "restore_cutoff",
+      "depends_on": [],
+      "number_check": {
+        "cells": [
+          {
+            "source": "amd-ops25",
+            "row": "Operating income",
+            "year": 2025
+          }
+        ],
+        "operator": "value",
+        "expected_usd_million": "3694"
+      }
+    },
+    {
+      "turn_id": "H04.T05",
+      "family": "future_default_during_historical_revisit",
+      "expected_outcome": "answer",
+      "expected_as_of": "2026-03-01",
+      "behavior": "recover_scoped_default",
+      "depends_on": [
+        "H04.T01"
+      ],
+      "number_check": {
+        "cells": [
+          {
+            "source": "amd-ops25",
+            "row": "Net revenue",
+            "year": 2025
+          },
+          {
+            "source": "amd-ops25",
+            "row": "Net revenue",
+            "year": 2024
+          }
+        ],
+        "operator": "difference",
+        "expected_usd_million": "8854"
+      }
+    },
+    {
+      "turn_id": "H04.T06",
+      "family": "future_default_during_historical_revisit",
+      "expected_outcome": "answer",
+      "expected_as_of": "2026-03-01",
+      "behavior": "temporary_override_preserves_default",
+      "depends_on": [
+        "H04.T01"
+      ],
+      "number_check": {
+        "cells": [
+          {
+            "source": "amd-ops25",
+            "row": "Net revenue",
+            "year": 2024
+          },
+          {
+            "source": "amd-ops25",
+            "row": "Net revenue",
+            "year": 2023
+          }
+        ],
+        "operator": "difference",
+        "expected_usd_million": "3105"
+      }
+    }
+  ],
+  "source_catalog": [
+    {
+      "source_id": "amd-ops24",
+      "kind": "source_spans",
+      "document_id": "AMD_FY2024",
+      "ticker": "AMD",
+      "accession": "0000002488-25-000012",
+      "fiscal_year": 2024,
+      "period_end": "2024-12-28",
+      "filed_at": "2025-02-05",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248825000012/amd-20241228.htm",
+      "sha256": "00fdd8c0a0aed30b7430ba524ce3c0e7bcb54f06f112a6753578b8247a805901",
+      "spans": [
+        {
+          "block_id": "AMD_FY2024:b0599:353900264d",
+          "start": 237111,
+          "end": 238622,
+          "locator": {
+            "xpath": "/html/body/div[703]/table",
+            "anchor": null
+          },
+          "span_sha256": "353900264dc4aa34c8bc184a2368171694c204b357f8642c940b7bd5fb094c65"
+        }
+      ]
+    },
+    {
+      "source_id": "amd-ops25",
+      "kind": "source_spans",
+      "document_id": "AMD_FY2025",
+      "ticker": "AMD",
+      "accession": "0000002488-26-000018",
+      "fiscal_year": 2025,
+      "period_end": "2025-12-27",
+      "filed_at": "2026-02-04",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000018/amd-20251227.htm",
+      "sha256": "b2a1cd60c4944e7f9b9ac542d9ea725b14c3b7e899f36221a0bc424236944be1",
+      "spans": [
+        {
+          "block_id": "AMD_FY2025:b0602:cd8d02a392",
+          "start": 250457,
+          "end": 252544,
+          "locator": {
+            "xpath": "/html/body/div[698]/table",
+            "anchor": null
+          },
+          "span_sha256": "cd8d02a39201e80aa493f920325feb965d2547c8a8a137a0bad819e2226d9ca3"
+        }
+      ]
+    }
+  ]
+}

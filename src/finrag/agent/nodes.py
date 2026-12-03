@@ -12,6 +12,7 @@ from finrag.answering.calculations import CALCULATION_VERSION, prepare_calculati
 from finrag.answering.generation import (
     ANSWER_PROMPT,
     ANSWER_VERSION,
+    CONCLUSION_FIRST_GUIDANCE,
     PRECISION_ANSWER_PROMPT,
     PRECISION_ANSWER_VERSION,
     generate_answer,
@@ -67,30 +68,62 @@ def plan(state: RunState, runtime: Runtime[RunContext]):
             event = {"source": "trusted_conversation_handoff", "model_called": False}
         elif ctx.conversation_planning is not None:
             from finrag.agent.conversation_planning import (
+                clarification_plan,
                 early_conversation_decision,
                 plan_conversation_request,
             )
 
-            resolved, metadata = early_conversation_decision(
-                request, ctx.conversation_planning, ctx.conversation_cutoff, ctx.catalog
-            )
+            conversation = ctx.conversation_planning
+            resolved, metadata = None, None
+            if ctx.conversation_baselines and not (
+                ctx.conversation_cutoff and ctx.conversation_cutoff.needs_clarification
+            ):
+                conversation, resolved, calculation = ctx.conversation_baselines.resolve(
+                    request, conversation, ctx.catalog, ctx.store, ctx.control, ctx.trace,
+                )
+                if calculation is not None:
+                    evidence, intent = calculation.pop("evidence"), calculation.pop("intent")
+                    stage["outputs"] = {**calculation, "model_called": False}
+                    ctx.data.update(
+                        status="metadata_answer", metadata_response=calculation, runtime_evidence=evidence,
+                        conversation_resolution={
+                            "intent": intent.model_dump(mode="json"), "retained_result_ids": [],
+                        },
+                    )
+                    return {"status": "metadata_answer", "outcome": Outcome.ANSWERED}
+            if resolved is None:
+                resolved, metadata = early_conversation_decision(
+                    request, conversation, ctx.conversation_cutoff, ctx.catalog
+                )
             if metadata is not None:
                 stage["outputs"] = {"source": "filing_metadata", "model_called": False, **metadata}
                 ctx.data.update(
                     status="metadata_answer", metadata_response=metadata, runtime_evidence=[]
                 )
                 return {"status": "metadata_answer", "outcome": Outcome.ANSWERED}
+            if resolved is None and ctx.conversation_history is not None:
+                conversation, missing = ctx.conversation_history(
+                    request, conversation, ctx.catalog, ctx.model, ctx.trace
+                )
+                if missing:
+                    resolved = clarification_plan(
+                        request, ["请说明要沿用的是哪项指标、公式或口径。"], missing.reason,
+                    )
             if resolved is None:
                 resolved, event = plan_conversation_request(
                     request,
-                    ctx.conversation_planning,
+                    conversation,
                     ctx.catalog,
                     ctx.config.pipeline,
                     ctx.model,
                     ROOT / "data/cache/plans",
+                    focus=ctx.config.conversation_focus,
+                    group_scope=ctx.config.group_scope_planning,
                 )
                 if definition := event.get("comparison_definition"):
                     ctx.data["comparison_definition"] = definition
+                if event.get("source") == "segment_margin_followup":
+                    ctx.data["segment_margin_reference"] = event["business_reference"]
             else:
                 event = {
                     "source": "deterministic_clarification",
@@ -206,12 +239,16 @@ def evidence_gate(state: RunState, runtime: Runtime[RunContext]):
 
 def calculate(state: RunState, runtime: Runtime[RunContext]):
     ctx = runtime.context
+    answer_prompt = PRECISION_ANSWER_PROMPT
+    if ctx.config.conversation_focus and ctx.conversation_planning is not None:
+        answer_prompt += CONCLUSION_FIRST_GUIDANCE
     with ctx.trace.stage("calculation_prepare", {"version": CALCULATION_VERSION}) as stage:
         result, audit = prepare_calculations(
             ctx.data,
             ctx.model,
             full_prompt_tokens=ctx.config.full_prompt_tokens,
-            answer_prompt=PRECISION_ANSWER_PROMPT,
+            answer_prompt=answer_prompt,
+            compact_payload=ctx.config.compact_answer_payload,
         )
         ctx.data["calculation_results"] = result
         stage["outputs"] = audit
@@ -227,16 +264,56 @@ def answer(state: RunState, runtime: Runtime[RunContext]):
             "evidence_ids": [e["citation"] for e in state["evidence"]],
         },
     ) as stage:
-        result = generate_answer(
-            ctx.data,
-            ctx.model,
-            full_prompt_tokens=ctx.config.full_prompt_tokens,
-            system_prompt=PRECISION_ANSWER_PROMPT if ctx.config.calculation_tool else ANSWER_PROMPT,
-            prompt_version=PRECISION_ANSWER_VERSION
-            if ctx.config.calculation_tool
-            else ANSWER_VERSION,
+        from finrag.answering.segment_margin import verified_segment_margin
+
+        result = (
+            verified_segment_margin(ctx.data, ctx.store.block_payloads)
+            if ctx.data.get("segment_margin_reference")
+            else None
         )
-        stage["outputs"] = result
+        verification_failure = None
+        if (
+            result is None and ctx.conversation_planning is not None
+            and (
+                ctx.config.verified_segment_change or ctx.config.verified_inventory_bridge
+                or ctx.config.verified_inventory_days or ctx.config.verified_revenue_growth
+            )
+        ):
+            from psycopg import Error
+
+            from finrag.answering.inventory_bridge import verified_inventory_bridge
+            from finrag.answering.inventory_days import verified_inventory_days
+            from finrag.answering.revenue_growth import verified_revenue_growth
+            from finrag.answering.segment_change import verified_segment_change
+
+            inputs = ctx.data, ctx.conversation_planning, ctx.catalog, ctx.store.block_payloads
+            try:
+                if ctx.config.verified_segment_change:
+                    result = verified_segment_change(*inputs)
+                if result is None and ctx.config.verified_inventory_bridge:
+                    result = verified_inventory_bridge(*inputs)
+                if result is None and ctx.config.verified_inventory_days:
+                    result = verified_inventory_days(*inputs)
+                if result is None and ctx.config.verified_revenue_growth:
+                    result = verified_revenue_growth(*inputs)
+            except Error:
+                verification_failure = "source_blocks_unavailable"
+        if result is None:
+            result = generate_answer(
+                ctx.data,
+                ctx.model,
+                full_prompt_tokens=ctx.config.full_prompt_tokens,
+                system_prompt=PRECISION_ANSWER_PROMPT if ctx.config.calculation_tool else ANSWER_PROMPT,
+                prompt_version=PRECISION_ANSWER_VERSION
+                if ctx.config.calculation_tool
+                else ANSWER_VERSION,
+                conclusion_first=ctx.config.conversation_focus and ctx.conversation_planning is not None,
+                inline_calculation=ctx.config.inline_calculation,
+                compact_payload=ctx.config.compact_answer_payload,
+            )
+        stage["outputs"] = result if not verification_failure else {
+            **result, "verified_change": verification_failure,
+        }
         ctx.data["generation"] = result
     ctx.data["status"] = "generated"
     return {"generation": result, "status": "generated"}

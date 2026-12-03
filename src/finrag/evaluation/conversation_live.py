@@ -11,17 +11,19 @@ from time import monotonic
 from psycopg import sql
 
 from finrag.agent.comparison_memory import comparison_after_turn
-from finrag.agent.conversation import prepare_research_turn
+from finrag.agent.conversation import ExistingTurnExecutor, prepare_research_turn
 from finrag.agent.conversation_planning import observed_report_ids
+from finrag.agent.graph import error_outcome
 from finrag.agent.planner import PlanRejected
-from finrag.agent.runner import execute
+from finrag.agent.policy import bind_control, terminal_failure
+from finrag.agent.runner import execute, finish, lifecycle, release_unused
 from finrag.agent.state import Conversation, ConversationTurn, ResolvedIntent, TurnResult
 from finrag.core.config import ROOT
 from finrag.core.files import atomic_json, digest, read_jsonl
 from finrag.evaluation.benchmark import response_text
 from finrag.evaluation.conversation_replay import DATASET
 from finrag.providers.llm import budget_scope
-from finrag.serving.resources import load_config, resources, shared_budget
+from finrag.serving.resources import load_config, resources, safe_failure, shared_budget
 
 VERSION = "scoped-dialogue-run-v1"
 STOP_ERRORS = {"BudgetExceeded", "ProviderFailure"}
@@ -88,6 +90,8 @@ def new_turn(conversation, sequence, item):
 
 def completed(turn, trace):
     """Persist only the actual outcome. The scope adapter ignores failed intent/assistant prose."""
+    if saved := trace.get("presentation_run_receipt"):
+        return turn.model_copy(update={"status": "completed", "result": TurnResult.model_validate(saved)})
     outcome = trace["agent"]["outcome"]
     resolution = trace.get("conversation_resolution") or {}
     return turn.model_copy(
@@ -108,7 +112,7 @@ def completed(turn, trace):
     )
 
 
-def run_dialogue(dialogue, callback, *, initial_history=()):
+def run_dialogue(dialogue, callback, *, initial_history=(), presentation_reuse=False):
     """Invoke one arm, in turn order. A false callback result halts further work."""
     c = Conversation(
         id=dialogue["dialogue_id"],
@@ -138,7 +142,7 @@ def run_dialogue(dialogue, callback, *, initial_history=()):
     for item in dialogue["turns"]:
         turn = new_turn(c, len(history) + 1, item)
         try:
-            prepared = prepare_research_turn(c, turn, history)
+            prepared = prepare_research_turn(c, turn, history, presentation_reuse=presentation_reuse)
         except ValueError as exc:
             raise PlanRejected("conversation_input_invalid") from exc
         trace, continue_run = callback(turn, prepared)
@@ -198,15 +202,36 @@ def publication_snapshot(store):
     }
 
 
+def execute_with_presentation(prepared, turn, cfg, store, model, embedder, ce=None):
+    """Use the same opt-in conversation adapter as the live service."""
+    trace, control = lifecycle(prepared.request, cfg, query_id=turn.id)
+    with bind_control(control):
+        try:
+            result = ExistingTurnExecutor(cfg, store, model, embedder, ce)(prepared, turn, trace, control)
+            control.check()
+        except Exception as exc:  # noqa: BLE001 — same terminal boundary as the live coordinator.
+            exc = terminal_failure(exc, control)
+            error = safe_failure(exc)
+            trace.data.update(status="error", error=error)
+            result = TurnResult(outcome=error_outcome(exc), error_code=error["code"])
+    final = release_unused(trace, control, {"outcome": result.outcome})
+    if trace.data.get("cleanup_error"):
+        result = TurnResult(outcome=final["outcome"], error_code=trace.data["cleanup_error"]["code"])
+    finish(trace, control, final, (trace.data.get("agent") or {}).get("transitions", []))
+    trace.data["presentation_run_receipt"] = result.model_dump(mode="json")
+    return trace.data
+
+
 def run_live(
-    out, batch, dialogues, version, *, initial_history_by_dialogue=None, expected_publication=None
+    out, batch, dialogues, version, *, initial_history_by_dialogue=None, expected_publication=None,
+    config_path=None, operation_budget=None,
 ):
     if out.exists():
         raise ValueError("choose a new run directory; never replay an uncertain paid turn")
-    cfg = load_config()
+    cfg = load_config(config_path)
     if cfg.engine != "langgraph":
         raise ValueError("scoped_evaluation_requires_langgraph")
-    budget = shared_budget(cfg)
+    budget = operation_budget if operation_budget is not None else shared_budget(cfg)
     prefixes = initial_history_by_dialogue or {}
     scope = "conversation-live:" + digest(str(out.resolve()))
     out.mkdir(mode=0o700, parents=True)
@@ -223,7 +248,8 @@ def run_live(
         ):
             raise ValueError("insufficient_shared_budget_or_existing_scope")
         budget.check_halt()
-        with resources(cfg) as (store, model, embedder, ce):
+        resource_options = {"operation_budget": operation_budget} if operation_budget is not None else {}
+        with resources(cfg, **resource_options) as (store, model, embedder, ce):
             fixed = publication_snapshot(store)
             if expected_publication is not None and fixed != expected_publication:
                 raise ValueError("publication_differs_from_baseline")
@@ -254,7 +280,9 @@ def run_live(
                     raise RuntimeError("publication_changed_stop")
                 atomic_json(out / "inflight.json", {"turn_id": turn.id})
                 start = monotonic()
-                trace = execute(
+                trace = (
+                    execute_with_presentation(prepared, turn, cfg, store, model, embedder, ce)
+                    if cfg.presentation_reuse else execute(
                     prepared.request,
                     cfg,
                     store,
@@ -263,6 +291,7 @@ def run_live(
                     ce,
                     query_id=turn.id,
                     conversation_planning=prepared.planning_context,
+                    )
                 )
                 trace["end_to_end_seconds"] = monotonic() - start
                 trace["conversation_eval"] = {
@@ -289,7 +318,8 @@ def run_live(
             try:
                 for dialogue in dialogues:
                     if not run_dialogue(
-                        dialogue, run, initial_history=prefixes.get(dialogue["dialogue_id"], ())
+                        dialogue, run, initial_history=prefixes.get(dialogue["dialogue_id"], ()),
+                        presentation_reuse=cfg.presentation_reuse,
                     ):
                         state["stop_reason"] = "budget_or_provider_stop"
                         break
@@ -303,6 +333,7 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--batch-usd", type=Decimal)
+    parser.add_argument("--config", type=Path, help="Serving profile for an explicitly budgeted live run")
     args = parser.parse_args(argv)
     out = args.out.resolve()
     if not out.is_relative_to(ROOT / "reports/current"):
@@ -312,10 +343,10 @@ def main(argv=None):
     if args.live:
         if args.batch_usd is None or not args.batch_usd.is_finite() or args.batch_usd <= 0:
             parser.error("--live requires an explicitly approved --batch-usd")
-        run_live(out, args.batch_usd, dialogues, version)
+        run_live(out, args.batch_usd, dialogues, version, config_path=args.config)
     else:
-        if args.batch_usd is not None:
-            parser.error("--batch-usd is only for --live")
+        if args.batch_usd is not None or args.config is not None:
+            parser.error("--batch-usd and --config are only for --live")
         if out.exists():
             parser.error("choose a new preflight directory")
         atomic_json(

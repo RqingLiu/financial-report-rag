@@ -23,6 +23,27 @@ def test_budget_persists_unknown_and_rejects_overspend(tmp_path):
         Budget(b.path, "5.01")
 
 
+def test_explicit_budget_expansion_preserves_default_ceiling_and_existing_holds(tmp_path):
+    ledger = tmp_path / "cost.jsonl"
+    original = Budget(ledger, stop_usd="4.90")
+    settled = original.reserve("4.88", "deepseek", "historical")
+    original.settle(settled, "4.88", {})
+    original.reserve("0.01", "deepseek", "unknown")
+
+    with pytest.raises(ValueError):
+        Budget(ledger, stop_usd="5.10")
+    expanded = Budget(ledger, stop_usd="5.10", authorization_usd="5.20")
+    request = expanded.reserve("0.20", "deepseek", "approved_evaluation")
+    expanded.settle(request, "0.15", {})
+    snapshot = expanded.snapshot()
+    assert snapshot["authorization_usd"] == "5.20"
+    assert snapshot["known_peak_list_cost_usd"] == "5.03"
+    assert snapshot["unresolved_reserved_usd"] == "0.01"
+    with pytest.raises(BudgetExceeded):
+        expanded.reserve("0.06", "deepseek", "would_cross_shared_stop")
+    assert Budget(ledger).snapshot()["authorization_usd"] == "5.00"
+
+
 def test_authorized_total_keeps_prior_costs_and_unknown_holds(tmp_path):
     from finrag.serving.config import ServingConfig
 

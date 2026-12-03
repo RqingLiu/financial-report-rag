@@ -14,6 +14,8 @@ def main():
         "conversation-live": "Preflight or explicitly run the scoped conversation benchmark",
         "conversation-stages": "Diagnose saved conversational traces and export review packets",
         "conversation-replay": "Compare fixed financial prefixes and local source receipts offline",
+        "conversation-memory-ab": "Compare layered conversation memory using fixed receipts",
+        "conversation-memory-acceptance": "Prepare, score or explicitly run the reviewed memory pair",
         "conversations": "Run synthetic conversation contracts on disposable PostgreSQL; no providers",
         "run": "Run query-only cases through the live engine; uncached calls may cost money",
         "validate-set": "Validate an accepted dataset without DB or providers",
@@ -44,6 +46,16 @@ def main():
         from finrag.evaluation.conversation_replay import main as replay
 
         replay(rest)
+        return
+    if args.command == "conversation-memory-ab":
+        from finrag.evaluation.conversation_memory_ab import main as memory_ab
+
+        memory_ab(rest)
+        return
+    if args.command == "conversation-memory-acceptance":
+        from finrag.evaluation.conversation_memory_acceptance import main as memory_acceptance
+
+        memory_acceptance(rest)
         return
     if args.command == "conversations":
         from finrag.evaluation.conversations import main as conversations

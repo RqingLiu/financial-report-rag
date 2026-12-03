@@ -1,0 +1,20 @@
+{
+  "status": "reviewed_acceptance",
+  "dialogues": 4,
+  "turns": 24,
+  "numeric_references_checked_locally": 22,
+  "source_filings_checked": 5,
+  "model_requests": 0,
+  "files": {
+    "inputs.jsonl": "0dd018f0a8f249bdd298578e7aa85c9d466c2c432ac8e6e39bac50d2d3d4d54d",
+    "labels.jsonl": "15646aefb01a908f170bbfbf642d1d8e8ac7d7f73603ae0e825c0c105d2c6dd9",
+    "source_catalog.jsonl": "1f5133102ffb3a74c9188ec087fe0400a353881250e9c27d7c86b472917c6be8"
+  },
+  "revision": "0.2",
+  "diagnostic_outside_scored_schedule": "diagnostics/h04-cutoff-regression.json",
+  "reference_review": {
+    "approved_by": "project_owner",
+    "approved_on": "2026-11-30",
+    "revision": "0.2"
+  }
+}

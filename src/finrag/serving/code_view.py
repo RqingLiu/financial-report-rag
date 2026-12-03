@@ -85,6 +85,10 @@ COMPONENTS = {
     "generation": [
         ("answering/generation.py", "generate_answer", "生成答案，校验 need 与引用结构"),
         ("answering/generation.py", "answer_messages", "将问题、计划和最终证据构建成生成输入"),
+        ("answering/segment_change.py", "verified_segment_change", "按已引用的完整年报表计算年度金额变化"),
+        ("answering/inventory_bridge.py", "verified_inventory_bridge", "依据年报表核算库存减记对毛利的跨期净影响"),
+        ("answering/inventory_days.py", "verified_inventory_days", "用相邻实际财年末计算库存周转天数"),
+        ("answering/revenue_growth.py", "verified_revenue_growth", "核对跨年表格口径、基数和年度同比"),
         ("providers/llm.py", "DeepSeek.generate", "共享 DeepSeek API 适配与计费"),
     ],
     "llm_call": [
@@ -154,6 +158,69 @@ COMPONENTS["conversation_evidence"] = [
         "PublishedSourceReader.read",
         "现有 LiveStore 只读源文适配，Mock 页面未启用",
     ),
+]
+COMPONENTS["presentation_reuse"] = [
+    ("agent/presentation.py", "format_request", "识别明确要求只调整格式的请求"),
+    ("agent/presentation.py", "rehydrate", "重新核对已发布财报、时间范围和引用跨度"),
+    ("agent/presentation.py", "transform", "按原句行号排表，重新编号引用"),
+]
+COMPONENTS["presentation_capture"] = [
+    ("agent/presentation.py", "capture_presentation", "保存有引用的原句及其财报发布签名"),
+]
+COMPONENTS["segment_margin_reuse"] = [
+    ("agent/conversation.py", "ExistingTurnExecutor._reuse_financial_evidence", "核对前轮引用并决定是否复用"),
+    ("agent/segment_followup.py", "prior_operating_margin", "绑定同一分部、利润口径和对应财年"),
+    ("answering/segment_margin.py", "verified_segment_margin", "按同表原文和 Decimal 计算百分点变化"),
+]
+COMPONENTS["consolidated_statement_reuse"] = [
+    ("agent/conversation.py", "ExistingTurnExecutor._reuse_financial_evidence", "复核上一轮引用与本轮范围"),
+    ("answering/statement_lookup.py", "lookup_consolidated_line", "验证合并报表标题并取同财年列和来源行"),
+]
+COMPONENTS["restated_comparison_reuse"] = [
+    ("agent/comparison_reuse.py", "comparable_answer", "核对已确认的分部、基准与财年差额"),
+    ("agent/comparison_memory.py", "comparison_after_turn", "持久化比较定义和可回查的源坐标"),
+    ("agent/presentation.py", "rehydrate_citations", "重新校验财报版本、截止日和引用位置"),
+]
+COMPONENTS["filing_period_metadata"] = [
+    ("agent/filing_period.py", "in_scope_filings", "区分报告财年和披露截止日，核对是否有唯一报告范围"),
+    ("agent/filing_period.py", "period_end_answer", "使用目录日期作答，核对可复用的原文引用"),
+]
+COMPONENTS["market_share_boundary"] = [
+    ("agent/market_share.py", "market_share_boundary", "核对上轮公司、财年、报表口径和引用"),
+    ("agent/market_share.py", "render_boundary", "说明已披露收入合计能支持的比较范围"),
+]
+COMPONENTS["pinned_business_table"] = [
+    ("agent/pinned_business_table.py", "reuse_pinned_business_table", "复核先前引用表的指标、业务行和财年列"),
+    ("agent/pinned_business_table.py", "render_amount", "从同一张年报表返回金额与引用"),
+]
+COMPONENTS["consolidated_statement_followup"] = [
+    ("agent/consolidated_followup.py", "statement_followup", "绑定同一财报后读取正式公司合并报表"),
+    ("answering/statement_lookup.py", "titled_statement_values", "核对报表标题、财年列及金额单位"),
+    ("agent/consolidated_followup.py", "rescale_generation", "换算数量级并保持原币种"),
+]
+COMPONENTS["published_segment"] = [
+    ("agent/published_segment.py", "first_sales", "按已发布分部标签绑定年报及同表金额"),
+    ("agent/published_segment.py", "follow_segment", "复用分部利润率与披露边界"),
+    ("answering/segment_margin.py", "verified_segment_margin", "从同一分部核算经营利润率"),
+]
+COMPONENTS["segment_margin_attribution"] = [
+    ("agent/segment_attribution.py", "follow_attribution", "复核同一分部利润率、财年和已公开的来源"),
+    ("agent/segment_attribution.py", "select_narratives", "查找管理层解释、收入驱动及分部定义"),
+    ("retrieval/store.py", "LiveStore.source_segment_narratives", "在同一份发布财报内查找分部叙述原文"),
+]
+COMPONENTS["customer_disclosure"] = [
+    ("agent/customer_disclosure.py", "customer_end_use", "将客户限定在上一轮的报告主体与同一财年"),
+    ("agent/customer_disclosure.py", "source_disclosures", "区分直接采购、间接采购与最终用途"),
+    ("retrieval/store.py", "LiveStore.source_customer_disclosures", "读取同一份年报的客户集中度披露"),
+]
+COMPONENTS["inventory_quarter_boundary"] = [
+    ("agent/inventory_followup.py", "inventory_quarter_boundary", "复核年度来源并说明无法定位季度拐点"),
+    ("answering/inventory_days.py", "inventory_days", "校验接续日期、合并报表口径和营业成本"),
+]
+COMPONENTS["cash_flow_basis"] = [
+    ("agent/cash_flow_followup.py", "cash_flow_followup", "保留逐行核对的自由现金流计算口径"),
+    ("answering/cash_flow.py", "cash_flow_rows", "核对合并现金流、固定资产支出和终止经营"),
+    ("retrieval/store.py", "LiveStore.source_statement_blocks", "有界读取财报原表及标题"),
 ]
 
 NODE_COMPONENTS = {

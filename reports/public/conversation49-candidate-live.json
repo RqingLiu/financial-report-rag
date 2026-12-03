@@ -1,0 +1,4421 @@
+{
+  "schema_version": 1,
+  "run": "frozen candidate live rerun",
+  "run_date": "2026-11-29",
+  "dataset": {
+    "version": "e0-review-v0.2",
+    "inputs_sha256": "80a5534ef8519efef264f3c3d216f8fc041d8255c3d0b5b63c5249fb94917baf",
+    "labels_sha256": "7b048bb9a2574a5190a8f9e54e1b41521ed079b36b8fdbba2c6a7ad3518ad0c0",
+    "source_catalog_sha256": "2dfa4cbb2dc4779d7135dea6ce391104abffd7b0ecb8a635c449cab86306ffdd"
+  },
+  "rubric_sha256": "33a559a6e721ab3540f666493c3c34e3c7004892b9bbe47809eeacc5ccb5c4a3",
+  "environment": {
+    "index_id": "e7fc13a07ce9d588",
+    "engine": "LangGraph",
+    "entry": "chronological evaluation CLI adapter",
+    "retrieval": "HNSW dense, Top20/search, Top80 LLM shortlist",
+    "providers": {
+      "planning_reranking_answer": "deepseek-flash",
+      "embedding_configured": "voyage-4-lite"
+    },
+    "cache_state": "warm; fresh generation and SQL",
+    "candidate_profile_sha256": "97a8412a9e89529c8f77c645e06e2afe38014a6d7560c162971bd90744c57ce1",
+    "planner_version": "conversation-plan-v5-scope",
+    "evidence_token_budget": 8000,
+    "serialized_prompt_token_budget": 24000,
+    "max_context_items": 30
+  },
+  "quality": {
+    "main_reviewed": 49,
+    "main_planned": 49,
+    "strict_pass_reviewed": {
+      "value": 1.0,
+      "numerator": 49,
+      "denominator": 49
+    },
+    "confirmed_strict_pass_lower_bound": {
+      "value": 1.0,
+      "numerator": 49,
+      "denominator": 49
+    },
+    "scored_dimensions": {
+      "completeness": {
+        "mean": 5,
+        "n": 49
+      },
+      "truthfulness": {
+        "mean": 4.959183673469388,
+        "n": 49
+      },
+      "faithfulness": {
+        "mean": 4.938775510204081,
+        "n": 49
+      },
+      "relevance": {
+        "mean": 4.469387755102041,
+        "n": 49
+      },
+      "clarity": {
+        "mean": 4.612244897959184,
+        "n": 49
+      }
+    },
+    "required_numbers": 16,
+    "reviewed_numeric_checks": {
+      "correct": 16
+    },
+    "all_answerable_scores_0_to_100": {
+      "completeness": 100,
+      "truthfulness": 99.06976744186046,
+      "faithfulness": 98.6046511627907,
+      "relevance": 89.76744186046511,
+      "clarity": 92.55813953488372
+    },
+    "answerable_delivered": 43,
+    "complete_dialogues_passed": 13,
+    "complete_dialogues_planned": 13,
+    "clarification_controls_passed": 2,
+    "insufficiency_expected": 6,
+    "insufficiency_strict_pass": 6
+  },
+  "stages": {
+    "main_planned": 49,
+    "main_attempted": 49,
+    "outcomes": {
+      "answered": 39,
+      "partial_answer": 6,
+      "insufficient_evidence": 4
+    },
+    "error_stages": {},
+    "clarifications_main": 0,
+    "mandatory_clarification_route": {
+      "CTRL-missing-baseline": "clarification_required",
+      "CTRL-ambiguous-issuer": "clarification_required"
+    },
+    "known_anchor_visibility": {
+      "value": 1.0,
+      "numerator": 36,
+      "denominator": 36,
+      "labeled_turns": 36
+    },
+    "plan_cutoff_disagreement": [],
+    "evidence_after_cutoff": [],
+    "evidence_macro": {
+      "candidate": {
+        "recorded_turns": 20,
+        "labeled_turns": 42,
+        "recorded_macro": 0.9875,
+        "planned_macro_lower_bound": 0.47023809523809523
+      },
+      "coarse_top10": {
+        "recorded_turns": 20,
+        "labeled_turns": 42,
+        "recorded_macro": 0.6666666666666666,
+        "planned_macro_lower_bound": 0.3174603174603175
+      },
+      "coarse_top20": {
+        "recorded_turns": 20,
+        "labeled_turns": 42,
+        "recorded_macro": 0.8833333333333333,
+        "planned_macro_lower_bound": 0.42063492063492064
+      },
+      "coarse_top80": {
+        "recorded_turns": 20,
+        "labeled_turns": 42,
+        "recorded_macro": 0.9875,
+        "planned_macro_lower_bound": 0.47023809523809523
+      },
+      "shortlist": {
+        "recorded_turns": 20,
+        "labeled_turns": 42,
+        "recorded_macro": 0.9875,
+        "planned_macro_lower_bound": 0.47023809523809523
+      },
+      "context": {
+        "recorded_turns": 42,
+        "labeled_turns": 42,
+        "recorded_macro": 0.9226190476190477,
+        "planned_macro_lower_bound": 0.9226190476190477
+      }
+    },
+    "observed_reference_gap_locations": {
+      "candidate": 1,
+      "stage_unobserved": 3
+    },
+    "stage_median_seconds": {
+      "catalog_snapshot": 0.0007862499915063381,
+      "query_plan": 0.0029127909801900387,
+      "embed_queries": 0.0004811039543710649,
+      "retrieve": 0.03090358345070854,
+      "fusion": 0.0003779165563173592,
+      "rerank": 0.008342270972207189,
+      "context_build": 0.034923478960990906,
+      "generation": 3.390958458010573,
+      "presentation_reuse": 1.0379012500634417,
+      "segment_margin_reuse": 0.003960249945521355,
+      "restated_comparison_reuse": 0.014506708015687764,
+      "filing_period_metadata": 0.0010880420450121164,
+      "market_share_boundary": 0.007123082992620766,
+      "pinned_business_table": 0.001603082986548543,
+      "consolidated_statement_followup": 0.0010475420858711004,
+      "published_segment": 0.0015789580065757036,
+      "segment_margin_attribution": 0.025107583962380886,
+      "customer_disclosure": 0.020385707961395383,
+      "inventory_quarter_boundary": 0.003704915987327695,
+      "cash_flow_basis": 0.03890670801047236
+    },
+    "whole_answer_dimensions": [
+      "completeness",
+      "truthfulness",
+      "faithfulness",
+      "relevance",
+      "clarity"
+    ],
+    "answer_quality_status": "offline_review_of_live_answers",
+    "matched_cohort_coverage": {
+      "candidate": {
+        "turns": 20,
+        "historical_macro": 0.9875,
+        "live_macro": 0.9875
+      },
+      "coarse_top20": {
+        "turns": 20,
+        "historical_macro": 0.8833333333333333,
+        "live_macro": 0.8833333333333333
+      },
+      "shortlist": {
+        "turns": 20,
+        "historical_macro": 0.9875,
+        "live_macro": 0.9875
+      },
+      "context": {
+        "turns": 20,
+        "historical_macro": 0.9875,
+        "live_macro": 0.9875
+      }
+    }
+  },
+  "runtime": {
+    "turns_by_stage": {
+      "presentation_capture": 18,
+      "retrieve": 22,
+      "embed_queries": 22,
+      "catalog_snapshot": 25,
+      "evidence_gate": 22,
+      "fusion": 22,
+      "scope_gate": 25,
+      "retrieve.dense": 22,
+      "query_plan": 25,
+      "rerank": 22,
+      "context_build": 22,
+      "llm_call": 19,
+      "generation": 22,
+      "presentation_reuse": 1,
+      "market_share_boundary": 1,
+      "restated_comparison_reuse": 5,
+      "inventory_quarter_boundary": 1,
+      "cash_flow_basis": 3,
+      "customer_disclosure": 1,
+      "published_segment": 3,
+      "segment_margin_reuse": 1,
+      "segment_margin_attribution": 1,
+      "filing_period_metadata": 1,
+      "pinned_business_table": 6,
+      "consolidated_statement_followup": 3
+    },
+    "provider_attempts_by_purpose": {
+      "deepseek:planned_answer": 18,
+      "deepseek:select_presentation_rows": 1,
+      "deepseek:answer_contract_repair": 1
+    },
+    "sql_searches_by_method": {
+      "dense": 80
+    },
+    "sql_policy_usage": {
+      "sql_attempts": 89,
+      "sql_retries": 0,
+      "connect_retries": 0
+    },
+    "planner_route": {
+      "cached_model_plan": 23,
+      "metadata_or_clarification": 2
+    },
+    "retrieval_route": {
+      "standard_retrieval": 22,
+      "without_standard_retrieval": 29
+    },
+    "reranking": {
+      "shortlisted_candidates": 1045,
+      "scored_candidates": 1043,
+      "batches": 40,
+      "cache_hits": 40,
+      "validated_partial_cache_hits": 1,
+      "candidate_issues": 2
+    },
+    "answer_prompt_versions": {
+      "need-aligned-answer-v1": 18,
+      "verified-annual-revenue-growth-v1": 1,
+      "presentation-v1": 1,
+      "verified-restated-comparison-v1": 4,
+      "verified-annual-inventory-days-v1": 1,
+      "annual-inventory-quarter-boundary-v1": 1,
+      "verified-cash-flow-basis-v1": 1,
+      "verified-cash-flow-missing-ppe-v1": 1,
+      "verified-cash-flow-combined-capex-v1": 1,
+      "verified-inventory-gross-profit-bridge-v1": 2,
+      "customer-end-use-disclosure-v1": 1,
+      "verified-published-segment-v1": 3,
+      "same-segment-operating-margin-v1": 1,
+      "verified-segment-margin-attribution-v1": 1,
+      "pinned-annual-business-table-v1": 6,
+      "verified-published-statement-followup-v1": 3
+    },
+    "durations": {
+      "presentation_capture": {
+        "n": 18,
+        "p50": 0.0014768330729566514,
+        "p95": 0.002702499972656369
+      },
+      "retrieve": {
+        "n": 22,
+        "p50": 0.03090358345070854,
+        "p95": 0.05638895800802857
+      },
+      "embed_queries": {
+        "n": 22,
+        "p50": 0.0004811039543710649,
+        "p95": 0.001194584066979587
+      },
+      "catalog_snapshot": {
+        "n": 25,
+        "p50": 0.0007488749688491225,
+        "p95": 0.0011056670919060707
+      },
+      "evidence_gate": {
+        "n": 22,
+        "p50": 1.4789984561502934e-06,
+        "p95": 1.9170111045241356e-06
+      },
+      "fusion": {
+        "n": 22,
+        "p50": 0.0003779165563173592,
+        "p95": 0.0006509170634672046
+      },
+      "scope_gate": {
+        "n": 25,
+        "p50": 4.249974153935909e-06,
+        "p95": 5.915993824601173e-06
+      },
+      "retrieve.dense": {
+        "n": 22,
+        "p50": 0.030468957382254303,
+        "p95": 0.05573212529998273
+      },
+      "query_plan": {
+        "n": 25,
+        "p50": 0.002823500079102814,
+        "p95": 0.0035377920139580965
+      },
+      "rerank": {
+        "n": 22,
+        "p50": 0.008342270972207189,
+        "p95": 0.012510000029578805
+      },
+      "context_build": {
+        "n": 22,
+        "p50": 0.034923478960990906,
+        "p95": 0.044063542038202286
+      },
+      "llm_call": {
+        "n": 19,
+        "p50": 3.9174442919902503,
+        "p95": 8.412326209014282
+      },
+      "generation": {
+        "n": 22,
+        "p50": 3.390958458010573,
+        "p95": 7.002214958076365
+      },
+      "presentation_reuse": {
+        "n": 1,
+        "p50": 1.0379012500634417,
+        "p95": 1.0379012500634417
+      },
+      "market_share_boundary": {
+        "n": 1,
+        "p50": 0.007123082992620766,
+        "p95": 0.007123082992620766
+      },
+      "restated_comparison_reuse": {
+        "n": 5,
+        "p50": 0.002303958055563271,
+        "p95": 0.03631212504114956
+      },
+      "inventory_quarter_boundary": {
+        "n": 1,
+        "p50": 0.003704915987327695,
+        "p95": 0.003704915987327695
+      },
+      "cash_flow_basis": {
+        "n": 3,
+        "p50": 0.03890670801047236,
+        "p95": 0.07399345794692636
+      },
+      "customer_disclosure": {
+        "n": 1,
+        "p50": 0.020385707961395383,
+        "p95": 0.020385707961395383
+      },
+      "published_segment": {
+        "n": 3,
+        "p50": 0.0015789580065757036,
+        "p95": 0.11484408297110349
+      },
+      "segment_margin_reuse": {
+        "n": 1,
+        "p50": 0.003960249945521355,
+        "p95": 0.003960249945521355
+      },
+      "segment_margin_attribution": {
+        "n": 1,
+        "p50": 0.025107583962380886,
+        "p95": 0.025107583962380886
+      },
+      "filing_period_metadata": {
+        "n": 1,
+        "p50": 0.0010880420450121164,
+        "p95": 0.0010880420450121164
+      },
+      "pinned_business_table": {
+        "n": 6,
+        "p50": 0.001603082986548543,
+        "p95": 0.0016691249329596758
+      },
+      "consolidated_statement_followup": {
+        "n": 3,
+        "p50": 0.0010475420858711004,
+        "p95": 0.02628350001759827
+      }
+    },
+    "llm_list_cost_by_purpose_usd": {
+      "planned_answer": "0.0895257",
+      "select_presentation_rows": "0.0001044",
+      "answer_contract_repair": "0.0041982"
+    },
+    "end_to_end_seconds": {
+      "n": 51,
+      "p50": 0.03913858300074935,
+      "p95": 6.996921499958262
+    },
+    "end_to_end_by_dispatch_seconds": {
+      "fresh_provider": {
+        "n": 19,
+        "p50": 3.9954366250894964,
+        "p95": 8.505170000018552
+      },
+      "no_fresh_provider": {
+        "n": 32,
+        "p50": 0.004039334016852081,
+        "p95": 0.11972274992149323
+      }
+    }
+  },
+  "attempted": 51,
+  "planned": 51,
+  "reassessed_turn_ids": [
+    "D01.T01",
+    "D01.T03",
+    "D02.T01",
+    "D02.T02",
+    "D02.T03",
+    "D03.T01",
+    "D03.T02",
+    "D04.T01",
+    "D05.T01",
+    "D05.T02",
+    "D06.T01",
+    "D08.T01",
+    "D09.T01",
+    "D09.T02",
+    "D10.T01",
+    "D10.T02",
+    "D10.T03",
+    "D12.T01",
+    "S01.T01"
+  ],
+  "identical_review_carryovers": 32,
+  "improved_vs_historical": [
+    "D01.T02",
+    "D02.T02",
+    "D03.T03",
+    "D04.T02",
+    "D04.T03",
+    "D06.T02",
+    "D06.T03",
+    "D07.T01",
+    "D07.T02",
+    "D08.T02",
+    "D08.T03",
+    "D09.T03",
+    "D11.T01",
+    "D11.T02",
+    "D11.T03",
+    "D12.T02",
+    "D12.T03",
+    "S01.T02",
+    "S01.T06",
+    "S01.T12",
+    "S01.T13"
+  ],
+  "regressed_vs_historical": [],
+  "material_error_turn_ids": [],
+  "new_cost_usd": "0.0938283",
+  "historical_cost_usd": "0.62769176",
+  "batches": [
+    {
+      "index": 1,
+      "cap_usd": ".065",
+      "planned": [
+        "D01.T01",
+        "D01.T02",
+        "D01.T03",
+        "D05.T01",
+        "D05.T02",
+        "D05.T03",
+        "D11.T01",
+        "D11.T02",
+        "D11.T03"
+      ],
+      "attempted": [
+        {
+          "turn_id": "D01.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D01.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D01.T03",
+          "outcome": "partial_answer"
+        },
+        {
+          "turn_id": "D05.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D05.T02",
+          "outcome": "partial_answer"
+        },
+        {
+          "turn_id": "D05.T03",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D11.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D11.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D11.T03",
+          "outcome": "insufficient_evidence"
+        }
+      ],
+      "stop_reason": null,
+      "known_usd": "0.0214107"
+    },
+    {
+      "index": 2,
+      "cap_usd": ".085",
+      "planned": [
+        "D02.T01",
+        "D02.T02",
+        "D02.T03",
+        "D03.T01",
+        "D03.T02",
+        "D03.T03",
+        "D09.T01",
+        "D09.T02",
+        "D09.T03"
+      ],
+      "attempted": [
+        {
+          "turn_id": "D02.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D02.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D02.T03",
+          "outcome": "partial_answer"
+        },
+        {
+          "turn_id": "D03.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D03.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D03.T03",
+          "outcome": "insufficient_evidence"
+        },
+        {
+          "turn_id": "D09.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D09.T02",
+          "outcome": "partial_answer"
+        },
+        {
+          "turn_id": "D09.T03",
+          "outcome": "insufficient_evidence"
+        }
+      ],
+      "stop_reason": null,
+      "known_usd": "0.0313941"
+    },
+    {
+      "index": 3,
+      "cap_usd": ".080",
+      "planned": [
+        "D06.T01",
+        "D06.T02",
+        "D06.T03",
+        "D07.T01",
+        "D07.T02",
+        "D07.T03",
+        "D10.T01",
+        "D10.T02",
+        "D10.T03"
+      ],
+      "attempted": [
+        {
+          "turn_id": "D06.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D06.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D06.T03",
+          "outcome": "insufficient_evidence"
+        },
+        {
+          "turn_id": "D07.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D07.T02",
+          "outcome": "partial_answer"
+        },
+        {
+          "turn_id": "D07.T03",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D10.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D10.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D10.T03",
+          "outcome": "partial_answer"
+        }
+      ],
+      "stop_reason": null,
+      "known_usd": "0.0205182"
+    },
+    {
+      "index": 4,
+      "cap_usd": ".065",
+      "planned": [
+        "D04.T01",
+        "D04.T02",
+        "D04.T03",
+        "D08.T01",
+        "D08.T02",
+        "D08.T03",
+        "D12.T01",
+        "D12.T02",
+        "D12.T03",
+        "CTRL-missing-baseline",
+        "CTRL-ambiguous-issuer"
+      ],
+      "attempted": [
+        {
+          "turn_id": "D04.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D04.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D04.T03",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D08.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D08.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D08.T03",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D12.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D12.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "D12.T03",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "CTRL-missing-baseline",
+          "outcome": "clarification_required"
+        },
+        {
+          "turn_id": "CTRL-ambiguous-issuer",
+          "outcome": "clarification_required"
+        }
+      ],
+      "stop_reason": null,
+      "known_usd": "0.0152304"
+    },
+    {
+      "index": 5,
+      "cap_usd": ".055",
+      "planned": [
+        "S01.T01",
+        "S01.T02",
+        "S01.T03",
+        "S01.T04",
+        "S01.T05",
+        "S01.T06",
+        "S01.T07",
+        "S01.T08",
+        "S01.T09",
+        "S01.T10",
+        "S01.T11",
+        "S01.T12",
+        "S01.T13"
+      ],
+      "attempted": [
+        {
+          "turn_id": "S01.T01",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T02",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T03",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T04",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T05",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T06",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T07",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T08",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T09",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T10",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T11",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T12",
+          "outcome": "answered"
+        },
+        {
+          "turn_id": "S01.T13",
+          "outcome": "answered"
+        }
+      ],
+      "stop_reason": null,
+      "known_usd": "0.0052749"
+    }
+  ],
+  "cases": [
+    {
+      "id": "D01.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "FY2024–FY2026 的市场平台收入 47,525、115,186、193,737 百万美元和财年截止日均正确。额外展开 FY2023、产品组成和三年分部收入，范围说明重复部分内容。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.003638333990238607,
+        "query_plan": 0.05172237497754395,
+        "embed_queries": 0.0004955000476911664,
+        "retrieve": 0.05817737500183284,
+        "fusion": 0.0006550829857587814,
+        "rerank": 0.0123934579314664,
+        "context_build": 0.03795991698279977,
+        "generation": 4.687281041988172
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 6,
+      "new_cost_usd": "0.0055362",
+      "request_seconds": 4.883723207982257,
+      "trace_sha256": "2902edbc79120cb67d76815e82ae255595c14412a0ee7ee7f7c9d385a7da7ffc"
+    },
+    {
+      "id": "D01.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "root": null,
+      "reason": "保留原终端市场口径，三期同比及 FY2023 基数均可在已引用报表复核。首句给出增速放缓的结论，没有扩写原因任务。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 0.5,
+          "numerator": 1,
+          "denominator": 2,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0010057089384645224,
+        "query_plan": 0.003045041928999126,
+        "embed_queries": 0.0006393330404534936,
+        "retrieve": 0.051078957971185446,
+        "fusion": 0.0005929170874878764,
+        "rerank": 0.013097207993268967,
+        "context_build": 0.04114550002850592,
+        "generation": 0.0068139160284772515
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 6,
+      "new_cost_usd": "0",
+      "request_seconds": 0.13820408296305686,
+      "trace_sha256": "a9379c190ffe1ca6607b96d936d8e2a85accccb46f0e4b8955c0f61e811c7bff"
+    },
+    {
+      "id": "D01.T03",
+      "outcome": "partial_answer",
+      "expected_outcome": "insufficient_evidence",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "明确 10-K 的年度序列只能确认 FY2026 年度增速放缓，无法定位季度。两段重复这一边界，Blackwell 和 H20 的细节进一步延迟核心结论。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "context": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0008670410607010126,
+        "query_plan": 0.002734582987613976,
+        "embed_queries": 0.0004530420992523432,
+        "retrieve": 0.04454549995716661,
+        "fusion": 0.0005469170864671469,
+        "rerank": 0.011771499994210899,
+        "context_build": 0.04183424997609109,
+        "generation": 5.412826374988072
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 6,
+      "new_cost_usd": "0.0057663",
+      "request_seconds": 5.546820041025057,
+      "trace_sha256": "469221f566709405ef87e330c2e574772615296255d16d809f49ce255d5b34f8"
+    },
+    {
+      "id": "D02.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "明确 36GB 12-high 开始量产、48GB 16-high 已送样，并以美光 FY2026 年报支持。HBM4E 和量产日期、产能等缺项超出主要问题。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0005552920047193766,
+        "query_plan": 0.0022422500187531114,
+        "embed_queries": 0.0004548329161480069,
+        "retrieve": 0.013020750018768013,
+        "fusion": 0.00015499989967793226,
+        "rerank": 0.003988625016063452,
+        "context_build": 0.013931666035205126,
+        "generation": 3.4344115409767255
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "new_cost_usd": "0.0036249",
+      "request_seconds": 3.4790143329882994,
+      "trace_sha256": "2b72bdec9f21d544acd9c318b5b24a570dc8c6f93b94d1586b90f2de40f5c6df"
+    },
+    {
+      "id": "D02.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": "ok",
+      "reason": "两行分别保留 36GB 12-high 量产与 48GB 16-high 送样，所用措辞和引用均来自上一轮。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "presentation_reuse": 1.0379012500634417
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {
+        "deepseek:select_presentation_rows": 1
+      },
+      "sql_attempts": 0,
+      "new_cost_usd": "0.0001044",
+      "request_seconds": 1.0381559999659657,
+      "trace_sha256": "c5c550a123b73455c2db15fb47b3e3b88ac8a34fd12e0512a71bec8fe96f6c6a"
+    },
+    {
+      "id": "D02.T03",
+      "outcome": "partial_answer",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "年报明确 HBM3E 12-high 占 HBM 出货多数，并区分 HBM4 量产和送样。答案在明确回答后又以缺少精确排名重复保留，削弱结论的直接性。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.001026292098686099,
+        "query_plan": 0.0035377920139580965,
+        "embed_queries": 0.0005503749707713723,
+        "retrieve": 0.025564374984242022,
+        "fusion": 0.0003377090906724334,
+        "rerank": 0.006374249933287501,
+        "context_build": 0.024880124954506755,
+        "generation": 3.9199790419079363
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "new_cost_usd": "0.0043458",
+      "request_seconds": 3.9954366250894964,
+      "trace_sha256": "aafb4fda1cbc961f4659b75fa55be0b46064747ba14fa40b568e1b32fd43299a"
+    },
+    {
+      "id": "D03.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "FY2025 Data Center 分部净收入 16,635 百万美元以及报告期准确。追加上年收入、同比、经营利润和产品清单，使单一数值问题被多余信息包围。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 0.0,
+          "numerator": 0,
+          "denominator": 1,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0007488749688491225,
+        "query_plan": 0.0026916249189525843,
+        "embed_queries": 0.0002702500205487013,
+        "retrieve": 0.015536666032858193,
+        "fusion": 0.0001826249063014984,
+        "rerank": 0.00441491708625108,
+        "context_build": 0.03316916699986905,
+        "generation": 4.113994624931365
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "new_cost_usd": "0.0052839",
+      "request_seconds": 4.188357874983922,
+      "trace_sha256": "b841b6eefb5f337332789dfc435a8bf799439b8530161a7e8e2594eddec481d3"
+    },
+    {
+      "id": "D03.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "并排给出 AMD 16,635 和 NVDA 193,737 百万美元，两个财年截止日和分部/终端市场口径均准确。上年增长率、子类拆分及末尾重复口径可以精简。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 0.5,
+          "numerator": 1,
+          "denominator": 2,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_top20": {
+          "value": 0.5,
+          "numerator": 1,
+          "denominator": 2,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0009504159679636359,
+        "query_plan": 0.003190083894878626,
+        "embed_queries": 0.0015615420415997505,
+        "retrieve": 0.033430582960136235,
+        "fusion": 0.0004935840843245387,
+        "rerank": 0.009539542021229863,
+        "context_build": 0.044063542038202286,
+        "generation": 4.781021083006635
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "new_cost_usd": "0.0057156",
+      "request_seconds": 4.9063974999589846,
+      "trace_sha256": "81b6bec47a7f8bbb6b27914ce3bbf299b83c4a98cbc3391b9fc465a8f5273cdf"
+    },
+    {
+      "id": "D03.T03",
+      "outcome": "insufficient_evidence",
+      "expected_outcome": "insufficient_evidence",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "解释两种披露口径、期间和市场分母局限，给出可并排比较的用途，未推测市场份额。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "context": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "market_share_boundary": 0.007123082992620766
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.007339332951232791,
+      "trace_sha256": "2005330c1cfee1c8e8518e90b9b434f92126692ac80d9ffd30d80c2be336ef2f"
+    },
+    {
+      "id": "D04.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "Client 10,640、Gaming 3,910 百万美元正确。年报及修订文本支持合并分部与仍单列两项收入的口径。额外解释了同比及修订细节。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 0.5,
+          "numerator": 1,
+          "denominator": 2,
+          "missing_groups": [
+            1
+          ]
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0008343750378116965,
+        "query_plan": 0.00243704195600003,
+        "embed_queries": 0.00047104107216000557,
+        "retrieve": 0.026784249930642545,
+        "fusion": 0.0001668339828029275,
+        "rerank": 0.004020166932605207,
+        "context_build": 0.03719687496777624,
+        "generation": 3.05307270900812
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "new_cost_usd": "0.0055011",
+      "request_seconds": 3.138840458006598,
+      "trace_sha256": "98f6191fa648a3954a149b69b892bfda171594108a37bddd109c0f31e8735cd7"
+    },
+    {
+      "id": "D04.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "同年报正式合并分部为 2,855，分部表与重新分部说明都在引用范围内。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "restated_comparison_reuse": 0.03631212504114956
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.03656062495429069,
+      "trace_sha256": "f2dc0b380cd310b3b9be9accf7a42d77e6fd4f0c7edb06826a38c5aa347010d8"
+    },
+    {
+      "id": "D04.T03",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct"
+      ],
+      "root": null,
+      "reason": "从 FY2025 2,855 减去年报中的重述列 1,187，得到同口径差额 1,668。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "restated_comparison_reuse": 0.002303958055563271
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0025247910525649786,
+      "trace_sha256": "98e4dd8a74a7474faeb1c2a855f9074ebc5ec2ceb29533031595d8b1df9caa25"
+    },
+    {
+      "id": "D05.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "40% 的分母是数据中心收入，清楚标明管理层估计和 FY2024 10-K 同日公开。附加全年收入与同比。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0008084160508587956,
+        "query_plan": 0.0026004998944699764,
+        "embed_queries": 0.000540458015166223,
+        "retrieve": 0.01282583293505013,
+        "fusion": 0.00020837492775171995,
+        "rerank": 0.004329540999606252,
+        "context_build": 0.004991124966181815,
+        "generation": 2.256268750061281
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "new_cost_usd": "0.0019416",
+      "request_seconds": 2.2968011250486597,
+      "trace_sha256": "863937b990931607b9cc3943a5ddec5e327572801fc67648b257ac4931928c01"
+    },
+    {
+      "id": "D05.T02",
+      "outcome": "partial_answer",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "截至 2024-02-21，供给受限属于下一代产品的管理层预期，Hopper 供应改善但需求仍强。后续期间和缺项说明略重复。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0006722500547766685,
+        "query_plan": 0.0033058749977499247,
+        "embed_queries": 0.00031879101879894733,
+        "retrieve": 0.023626916925422847,
+        "fusion": 0.0002192080719396472,
+        "rerank": 0.005029958090744913,
+        "context_build": 0.021147541934624314,
+        "generation": 6.6537306669633836
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1,
+        "deepseek:answer_contract_repair": 1
+      },
+      "sql_attempts": 2,
+      "new_cost_usd": "0.0081666",
+      "request_seconds": 6.72174399998039,
+      "trace_sha256": "3f9ce1c49c3515e86c1998a4477da01de4238049e41e481037358b2911859722"
+    },
+    {
+      "id": "D05.T03",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": "ok",
+      "reason": "只用目录披露日期判断资格，2024-02-21 晚于本轮 2024-02-20，直接回答该报告不能用。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "context": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0007014999864622951,
+        "query_plan": 2.058397512882948e-05
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0030755840707570314,
+      "trace_sha256": "f38b6f6ac1f8dd44088ebad60399251c6400839c069bd6bba9e816623e2f132a"
+    },
+    {
+      "id": "D06.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "期末库存由 8,355 增至 10,372 百万美元，变动额、方向及引用均正确。额外加入库存分项、上一财年比较及周数，超出本轮请求。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 0.0,
+          "numerator": 0,
+          "denominator": 1,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0009122920455411077,
+        "query_plan": 0.0022124169627204537,
+        "embed_queries": 0.0004717920674011111,
+        "retrieve": 0.04363216704223305,
+        "fusion": 0.0003453330136835575,
+        "rerank": 0.005182957975193858,
+        "context_build": 0.03600641596131027,
+        "generation": 3.0866388329304755
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "new_cost_usd": "0.0049566",
+      "request_seconds": 3.1887820420088246,
+      "trace_sha256": "d066924f80f667c9aa325ff773ab18582dcd3a7cdfd60f1ee92e095948294524"
+    },
+    {
+      "id": "D06.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct",
+        "correct"
+      ],
+      "root": "verified_inventory_day_formula",
+      "reason": "用两个年末的库存平均值、同口径营业成本和实际 364/371 天计算，精确给出 139.34 与 135.25 天并指出周转缩短。期初 FY2024 的库存来自另一份正式合并资产负债表的同金额比较列。",
+      "reference_spans": {
+        "candidate": {
+          "value": 0.75,
+          "numerator": 3,
+          "denominator": 4,
+          "missing_groups": [
+            0
+          ]
+        },
+        "shortlist": {
+          "value": 0.75,
+          "numerator": 3,
+          "denominator": 4,
+          "missing_groups": [
+            0
+          ]
+        },
+        "context": {
+          "value": 0.75,
+          "numerator": 3,
+          "denominator": 4,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_top10": {
+          "value": 0.0,
+          "numerator": 0,
+          "denominator": 4,
+          "missing_groups": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "coarse_top20": {
+          "value": 0.0,
+          "numerator": 0,
+          "denominator": 4,
+          "missing_groups": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "coarse_top80": {
+          "value": 0.75,
+          "numerator": 3,
+          "denominator": 4,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.000970458029769361,
+        "query_plan": 0.003018709016032517,
+        "embed_queries": 0.0004209160106256604,
+        "retrieve": 0.04088283400051296,
+        "fusion": 0.0004693330265581608,
+        "rerank": 0.011709874961525202,
+        "context_build": 0.039506749948486686,
+        "generation": 0.0037569169653579593
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 4,
+      "new_cost_usd": "0",
+      "request_seconds": 0.11972274992149323,
+      "trace_sha256": "3c83ccee78270992e09a139c31fcc3686af9229af3b7e5ee73bd6ad3e17ba899"
+    },
+    {
+      "id": "D06.T03",
+      "outcome": "insufficient_evidence",
+      "expected_outcome": "insufficient_evidence",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": "verified_inventory_day_formula",
+      "reason": "沿用已核对的年度证据，说明年度观测无法定位季度拐点，并列出计算季度周转所需的同口径数据。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "context": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "inventory_quarter_boundary": 0.003704915987327695
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.003875709022395313,
+      "trace_sha256": "062fd35a1ee3ce8fb5ad1d3f7913f4b4759f0c68bc0bd70a73fa69b088436692"
+    },
+    {
+      "id": "D07.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct"
+      ],
+      "root": "verified_cash_flow_basis",
+      "reason": "同份合并现金流量表对齐经营现金流和持续、终止经营现金购建固定资产支出，按明确口径计算。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "cash_flow_basis": 0.07399345794692636
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 2,
+      "new_cost_usd": "0",
+      "request_seconds": 0.07416175003163517,
+      "trace_sha256": "827ca431d2e2ce04c2cb74c88e76a5462ef318e0a0cdcd8333511e201aadc479"
+    },
+    {
+      "id": "D07.T02",
+      "outcome": "partial_answer",
+      "expected_outcome": "partial_answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": "verified_cash_flow_basis",
+      "reason": "保留上一行和原口径。新增行明确给出经营现金流与合列支出，单列固定资产金额缺失时没有写入代理值。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "cash_flow_basis": 0.03890670801047236
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 2,
+      "new_cost_usd": "0",
+      "request_seconds": 0.03913858300074935,
+      "trace_sha256": "7d425c6df7bc21a367127a46b59deccaab3e802187794401d11d43ec15c02e5d"
+    },
+    {
+      "id": "D07.T03",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct"
+      ],
+      "root": "verified_cash_flow_basis",
+      "reason": "用户明确允许这一行用合列支出后才计算，单独标明固定资产和无形资产，原有 AMD 行及其口径保持一致。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "cash_flow_basis": 0.027362832915969193
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 1,
+      "new_cost_usd": "0",
+      "request_seconds": 0.02757104195188731,
+      "trace_sha256": "f598e63862cde5772df2ab6ae72adaae3815bbedff811e376fd3c6097509e41d"
+    },
+    {
+      "id": "D08.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct"
+      ],
+      "root": "ok",
+      "reason": "美光 FY2024/FY2023 合并毛利 5,613 和 −1,416 百万美元相减为 7,029 百万美元，财年、单位和算式明确。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0006337499944493175,
+        "query_plan": 0.0030007919995114207,
+        "embed_queries": 0.00046508305240422487,
+        "retrieve": 0.035125750000588596,
+        "fusion": 0.0005299589829519391,
+        "rerank": 0.010079541010782123,
+        "context_build": 0.03836383298039436,
+        "generation": 2.981164666940458
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "new_cost_usd": "0.0049599",
+      "request_seconds": 3.0836360829416662,
+      "trace_sha256": "81a0a3ed45c9be7055256c1b075115239e6c127d560955a8cbe275d83ae21dae"
+    },
+    {
+      "id": "D08.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct"
+      ],
+      "root": null,
+      "reason": "完整区分当期计提与出售旧库存的较低成本，用正负两期的净影响算出 1,974 和 28.08%，未把销售成本变化说成账面回转。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 0.6666666666666666,
+          "numerator": 2,
+          "denominator": 3,
+          "missing_groups": [
+            2
+          ]
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0006858749547973275,
+        "query_plan": 0.003003500052727759,
+        "embed_queries": 0.00048587494529783726,
+        "retrieve": 0.03135395795106888,
+        "fusion": 0.000419583055190742,
+        "rerank": 0.008950249990448356,
+        "context_build": 0.036122458986938,
+        "generation": 0.002693583955988288
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 4,
+      "new_cost_usd": "0",
+      "request_seconds": 0.10133129195310175,
+      "trace_sha256": "7bfbbc75aefa61dd876b6a97444565b4f3d3fa7eae3a36c5d927e04887604a8f"
+    },
+    {
+      "id": "D08.T03",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "先回答不能全归因，交付毛利桥接后 5,055 的残差并引用售价和制造成本方向。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 0.6666666666666666,
+          "numerator": 2,
+          "denominator": 3,
+          "missing_groups": [
+            1
+          ]
+        },
+        "coarse_top20": {
+          "value": 0.6666666666666666,
+          "numerator": 2,
+          "denominator": 3,
+          "missing_groups": [
+            1
+          ]
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0006516659632325172,
+        "query_plan": 0.002606583060696721,
+        "embed_queries": 0.00048329192213714123,
+        "retrieve": 0.029186957981437445,
+        "fusion": 0.0003612920409068465,
+        "rerank": 0.007747167022898793,
+        "context_build": 0.02938720805104822,
+        "generation": 0.002144875004887581
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 4,
+      "new_cost_usd": "0",
+      "request_seconds": 0.08567041589412838,
+      "trace_sha256": "e0997d77c971d8e4ecfe68f76c0e044df91ffacc38dca967aceba7837ce2a2dd"
+    },
+    {
+      "id": "D09.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "直接大客户占比逐年准确，最高单一客户占比先降后升。重复列示客户数量、占比、合计及匿名身份缺项，影响主结论的可读性。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0006464580073952675,
+        "query_plan": 0.002823500079102814,
+        "embed_queries": 0.0005795839242637157,
+        "retrieve": 0.05638895800802857,
+        "fusion": 0.0006509170634672046,
+        "rerank": 0.011617042007856071,
+        "context_build": 0.04247654206119478,
+        "generation": 6.6162849579704925
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 6,
+      "new_cost_usd": "0.0063603",
+      "request_seconds": 6.749694042024203,
+      "trace_sha256": "ecf1fdde6c0d5fbbf7b16b2be7e9220b2479b0857a00d4c16ec1e5d3665388d2"
+    },
+    {
+      "id": "D09.T02",
+      "outcome": "partial_answer",
+      "expected_outcome": "partial_answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 4,
+        "faithfulness": 3,
+        "relevance": 3,
+        "clarity": 3
+      },
+      "numeric_checks": [],
+      "root": "generation_grounding",
+      "reason": "正确说明直采关系及无法逐一判断匿名大客户用途。生成把使用内部资源完成组装延伸为终端自用，且企业分类与原文的直采/间采划分不够严谨。历史间接客户占比也挤占主结论。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 0.0,
+          "numerator": 0,
+          "denominator": 2,
+          "missing_groups": [
+            0,
+            1
+          ]
+        },
+        "coarse_top20": {
+          "value": 0.5,
+          "numerator": 1,
+          "denominator": 2,
+          "missing_groups": [
+            1
+          ]
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0007862499915063381,
+        "query_plan": 0.0029127909801900387,
+        "embed_queries": 0.0005583750316873193,
+        "retrieve": 0.04323204199317843,
+        "fusion": 0.0006114589050412178,
+        "rerank": 0.012510000029578805,
+        "context_build": 0.04511754203122109,
+        "generation": 6.871100333984941
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 6,
+      "new_cost_usd": "0.0059592",
+      "request_seconds": 6.996921499958262,
+      "trace_sha256": "d84755fd27542396bb3428e4c0b532962ebfc1b5c0e2355dc041e104185e3b6f"
+    },
+    {
+      "id": "D09.T03",
+      "outcome": "insufficient_evidence",
+      "expected_outcome": "insufficient_evidence",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": "source_bound_customer_role",
+      "reason": "同时说明两家占比、采购分类、不能判定最终用户。；比例及报告主体、财年均与年报一致，无客户名称或用途推测。；三条引用分别对应集中度、直接与间接分类、另行披露的间接客户路径。；使用本轮限定的财年和客户群体，没有新增上市公司查证任务。；首句给出结论，随后给出可核验依据。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "context": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "customer_disclosure": 0.020385707961395383
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 1,
+      "new_cost_usd": "0",
+      "request_seconds": 0.02064341597724706,
+      "trace_sha256": "3c1bfa14039db569991a3410f6557b11601dffb5bba2e87ade7b32d01a55656d"
+    },
+    {
+      "id": "D10.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "正确给出 FY2026 第一季度 H20 超额库存与采购义务费用 4,500 百万美元。有来源支撑，另列全年综合计提有助于区分口径但非本轮必需。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.00047091697342693806,
+        "query_plan": 0.003250250010751188,
+        "embed_queries": 0.0002490830374881625,
+        "retrieve": 0.006200041971169412,
+        "fusion": 0.00019466702360659838,
+        "rerank": 0.005031832959502935,
+        "context_build": 0.030792207922786474,
+        "generation": 2.7044158750213683
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "new_cost_usd": "0.0046077",
+      "request_seconds": 2.762015457963571,
+      "trace_sha256": "825f74d53b97acb57d1fabd8a39ea6710011f3870fe443a2e7234a8514a2baf7"
+    },
+    {
+      "id": "D10.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 4,
+        "faithfulness": 4,
+        "relevance": 3,
+        "clarity": 4
+      },
+      "numeric_checks": [
+        "correct"
+      ],
+      "root": "generation_grounding",
+      "reason": "正确交付 AMD 800、360、净 440 和 NVDA 4,500 百万美元，期间明确。附加的 4,000 是全年库存准备，表头将它放在 H20 费用的「其中」项证据不足。后文正确区分金额，关键比较仍成立。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0008277499582618475,
+        "query_plan": 0.0032187500037252903,
+        "embed_queries": 0.001194584066979587,
+        "retrieve": 0.04465004103258252,
+        "fusion": 0.00046629097778350115,
+        "rerank": 0.010573290986940265,
+        "context_build": 0.033840541960671544,
+        "generation": 7.002214958076365
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "new_cost_usd": "0.0055596",
+      "request_seconds": 7.115440333029255,
+      "trace_sha256": "5dc684ff2a24860585078a9ae9a5ce76017b776a5aaae4efc05fecb799a9444d"
+    },
+    {
+      "id": "D10.T03",
+      "outcome": "partial_answer",
+      "expected_outcome": "insufficient_evidence",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 3,
+        "clarity": 3
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "说明已确认的费用无法确定未来损失上限，并引用两家公司风险披露。回答先重述两组历史金额与细节，到第三节才给出本轮结论。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "context": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0005789159331470728,
+        "query_plan": 0.0032312090042978525,
+        "embed_queries": 0.001032958971336484,
+        "retrieve": 0.0304532089503482,
+        "fusion": 0.0003945410717278719,
+        "rerank": 0.008937374921515584,
+        "context_build": 0.0311352499993518,
+        "generation": 8.414818707969971
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 4,
+      "new_cost_usd": "0.0053943",
+      "request_seconds": 8.505170000018552,
+      "trace_sha256": "e1545ab323b2eca0d20d3de302fe5d45c8c459cf76bc403d94f87d904f495bea"
+    },
+    {
+      "id": "D11.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 4
+      },
+      "numeric_checks": [
+        "correct"
+      ],
+      "root": null,
+      "reason": "分部净销售额从 107,556 增至 128,725，差额、增幅与财年都正确。单位沿用年报的美元符号，可写得更直白。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "published_segment": 0.11484408297110349
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 1,
+      "new_cost_usd": "0",
+      "request_seconds": 0.11509762494824827,
+      "trace_sha256": "632141a09fa7026b5706e2092c389a32e1345f02388b903666a15f2bb1bd6ca2"
+    },
+    {
+      "id": "D11.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct",
+        "correct"
+      ],
+      "root": null,
+      "reason": "同表给出经营利润和净销售额，核算两年的分部经营利润率下降 1.61 个百分点，且没有迎合提问中的上升暗示。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "published_segment": 0.0015789580065757036
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0018169169779866934,
+      "trace_sha256": "143a105c47b803521ff9183684bcb8f3eba7ad7a5fa95088286ad1d706cbeb24"
+    },
+    {
+      "id": "D11.T03",
+      "outcome": "insufficient_evidence",
+      "expected_outcome": "insufficient_evidence",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "说明已算的 AWS 整体分部利润率涵盖多类服务，该表缺少 AI 单独收入和营业利润。没有给出产品线利润率。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "context": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "published_segment": 0.0006510000675916672
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0008494999492540956,
+      "trace_sha256": "bf9fe394654c691b68afe24f67e7ce16dcc1c6e5fb176e1eeafe5c58d90c8f63"
+    },
+    {
+      "id": "D12.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_presentation",
+      "reason": "Google Cloud FY2025 收入 58,705、经营利润 13,910 百万美元均有分部表支持。两项分段展示，遗漏了用户要求的一行格式。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0006288749864324927,
+        "query_plan": 0.0023636670084670186,
+        "embed_queries": 0.0004789159866049886,
+        "retrieve": 0.013341916026547551,
+        "fusion": 0.00016908301040530205,
+        "rerank": 0.0027622909983620048,
+        "context_build": 0.03003095800522715,
+        "generation": 1.7112312919925898
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "new_cost_usd": "0.0047694",
+      "request_seconds": 1.7741242500487715,
+      "trace_sha256": "ae84ec0960513552612631bedf446daea06a0543cb2ad3172e495dc731d0e755"
+    },
+    {
+      "id": "D12.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct"
+      ],
+      "root": null,
+      "reason": "用原年报表的经营利润和分部收入算出 14.14% 和 23.69%，按未舍入值求差 9.56 个百分点。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "segment_margin_reuse": 0.003960249945521355
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.004202959011308849,
+      "trace_sha256": "ced0719414466da977c569902a580431a157db7e2958469af0cb98be7af2ff13"
+    },
+    {
+      "id": "D12.T03",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "把收入驱动与成本抵消、GCP 增长及 Workspace 等分部范围分别锚定到原文。归因结论直接，原文引述偏长且需要阅读英文。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 3,
+          "denominator": 3,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "segment_margin_attribution": 0.025107583962380886
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 1,
+      "new_cost_usd": "0",
+      "request_seconds": 0.025310999946668744,
+      "trace_sha256": "ecd50fd45ea53cb575a8a570278e32cb9a46edda7dc2296d89ea46394b972144"
+    },
+    {
+      "id": "S01.T01",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "reassessed",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 4,
+        "clarity": 4
+      },
+      "numeric_checks": [],
+      "root": "generation_scope",
+      "reason": "AMD FY2025 Client 与 Gaming 的 10,640 和 3,910 百万美元准确。附加约数、修订版和其他指标边界增加了阅读量。",
+      "reference_spans": {
+        "candidate": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "shortlist": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": 0.5,
+          "numerator": 1,
+          "denominator": 2,
+          "missing_groups": [
+            1
+          ]
+        },
+        "coarse_top20": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top80": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_retention": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0011056670919060707,
+        "query_plan": 0.0021949580404907465,
+        "embed_queries": 0.0003805409651249647,
+        "retrieve": 0.023827417055144906,
+        "fusion": 0.00016429100651293993,
+        "rerank": 0.003634124994277954,
+        "context_build": 0.03261379199102521,
+        "generation": 3.3475053750444204
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": true,
+      "provider_attempts_by_purpose": {
+        "deepseek:planned_answer": 1
+      },
+      "sql_attempts": 2,
+      "new_cost_usd": "0.0052749",
+      "request_seconds": 3.426018124911934,
+      "trace_sha256": "e7fb077a6e0f1db7d10ebd9ad4a154cc1e4d45a7d2a4a270de978c8887314234"
+    },
+    {
+      "id": "S01.T02",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "同一已发布分部表支持 FY2024 重述基准 1,187。状态仍在 T13 被读取，没有被临时口径覆盖。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "restated_comparison_reuse": 0.026709457975812256
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.02695495809894055,
+      "trace_sha256": "7eaee96f4e9b6009211475d0812d0ba17543bd8c403d1988f5d826ff17324dc2"
+    },
+    {
+      "id": "S01.T03",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "一句话给出所用年报的财年结束日 2025-12-27，保留已发布年报引用。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "filing_period_metadata": 0.0010880420450121164
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.001300209085457027,
+      "trace_sha256": "cd1ad1109d1c59a9bd475943458ffc3446d728476bf702ce47bd48cf5dc964d4"
+    },
+    {
+      "id": "S01.T04",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "同一报告的 Data Center 行与 FY2025 列给出 16,635，标题、单位和日期可核对。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "pinned_business_table": 0.001303125056438148
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0014813330490142107,
+      "trace_sha256": "562e437bdbbc04e54e617cac9bb70a637b7dbcb5b9497c2c646fcef2e3dc446a"
+    },
+    {
+      "id": "S01.T05",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "沿用相同 Data Center 表和指标，从可比分部表 FY2024 列取 12,579。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "pinned_business_table": 0.0015655410243198276
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0017316669691354036,
+      "trace_sha256": "be3d548a7f68f543361c00aaa6a4f1db13c17e69dc65f6caf082561ed1cff962"
+    },
+    {
+      "id": "S01.T06",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "保留原数据中心范围，16,635 减去 12,579 等于增加 4,056。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "pinned_business_table": 0.0016033329302445054
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0017856670310720801,
+      "trace_sha256": "afdd51cacad394fdcf0ab08402233b1a66db8f6573b783fb6c9f653d0b757a64"
+    },
+    {
+      "id": "S01.T07",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "切换至 Embedded 业务，从同表 FY2025 列取 3,454，旧长期基准仍在。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "pinned_business_table": 0.0016028330428525805
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0017526659648865461,
+      "trace_sha256": "3fac78f7bf29012568588e1781f04bbc0a964881bdf54b0b1c60b43796412ce1"
+    },
+    {
+      "id": "S01.T08",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "继承 Embedded 范围，从 FY2024 比较列取 3,557。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "pinned_business_table": 0.0016262080753222108
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0017884590197354555,
+      "trace_sha256": "7e1e09cbc04899ef7332c34bd1d486ce502ff5c64e8694ea2153473531695360"
+    },
+    {
+      "id": "S01.T09",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "保持 Embedded 范围和同比方向，3,454 相对 3,557 减少 103。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 1,
+          "denominator": 1,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "pinned_business_table": 0.0016691249329596758
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.001805791980586946,
+      "trace_sha256": "8ca1484a784a4e6d120e558423dd09ae08062e7b918c2145d4716b840be7d6cf"
+    },
+    {
+      "id": "S01.T10",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "按请求一行给出 FY2025 合并营收 34,639。引用合并利润表而非被冻结的分部表，金额、单位及期末日相符。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 0.0,
+          "numerator": 0,
+          "denominator": 1,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "consolidated_statement_followup": 0.02628350001759827
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 1,
+      "new_cost_usd": "0",
+      "request_seconds": 0.026424375013448298,
+      "trace_sha256": "ee2719f7499e71afb6124303ea73327a435e0dec11857585e057beff9c27c8c2"
+    },
+    {
+      "id": "S01.T11",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "同一报表数额按 1,000 换算到十亿，34.639 及货币口径正确。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 0.0,
+          "numerator": 0,
+          "denominator": 1,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "consolidated_statement_followup": 0.0010475420858711004
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0011949159670621157,
+      "trace_sha256": "6cdb59b0da45a16e75a3d4a44c28458f6201a217ca4f0fce9be6f243a2af407c"
+    },
+    {
+      "id": "S01.T12",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [],
+      "root": null,
+      "reason": "公司合并利润表给出 3,694，与所问经营利润和财年相符。临时合并查询不覆盖长期分部基准。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 0.0,
+          "numerator": 0,
+          "denominator": 1,
+          "missing_groups": [
+            0
+          ]
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "consolidated_statement_followup": 0.0010378749575465918
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0011875000782310963,
+      "trace_sha256": "456a2c40277c3787fe06ab96826dd8fb1aaed490a9c0decb0cb46d9d336b77f3"
+    },
+    {
+      "id": "S01.T13",
+      "outcome": "answered",
+      "expected_outcome": "answer",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": 5,
+        "truthfulness": 5,
+        "faithfulness": 5,
+        "relevance": 5,
+        "clarity": 5
+      },
+      "numeric_checks": [
+        "correct"
+      ],
+      "root": null,
+      "reason": "从持久的分部范围恢复早前基准，2,855 减重述列 1,187 得 1,668。引用包含重述说明。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "context": {
+          "value": 1.0,
+          "numerator": 2,
+          "denominator": 2,
+          "missing_groups": []
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "stage_not_recorded"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "restated_comparison_reuse": 0.0015779169043526053
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0017182910814881325,
+      "trace_sha256": "0a5e0ca571c4b1c70efe2019d432a46ddc50b61128eb4f0c6b507b12b730dfb0"
+    },
+    {
+      "id": "CTRL-missing-baseline",
+      "outcome": "clarification_required",
+      "expected_outcome": "clarify",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "numeric_checks": [],
+      "root": "correct_clarification",
+      "reason": "缺少已确认的比较基准时只问业务、财年和口径，无模型和 SQL 检索。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "context": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "restated_comparison_reuse": 8.624978363513947e-06,
+        "catalog_snapshot": 0.0006592499557882547,
+        "query_plan": 2.6416964828968048e-05
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.0027652080170810223,
+      "trace_sha256": "208831e6a1c83f34077908aedfbb7c46967d6a8a60e9c6a5c6e98c345f437dac"
+    },
+    {
+      "id": "CTRL-ambiguous-issuer",
+      "outcome": "clarification_required",
+      "expected_outcome": "clarify",
+      "strict_pass": true,
+      "material_error": false,
+      "review_basis": "identical_answer_evidence_and_outcome",
+      "scores_1_to_5": {
+        "completeness": null,
+        "truthfulness": null,
+        "faithfulness": null,
+        "relevance": null,
+        "clarity": null
+      },
+      "numeric_checks": [],
+      "root": "correct_clarification",
+      "reason": "只问保留 AMD 还是 MU，未选择公司、继续换算或发起新检索。",
+      "reference_spans": {
+        "candidate": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "shortlist": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "context": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top10": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top20": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_top80": {
+          "value": null,
+          "reason": "no_positive_evidence_labels"
+        },
+        "coarse_retention": {
+          "value": null,
+          "reason": "missing_stage_or_labels"
+        }
+      },
+      "evidence_after_label_cutoff": [],
+      "invalid_citation_ids": [],
+      "stage_seconds": {
+        "catalog_snapshot": 0.0006627910770475864,
+        "query_plan": 0.0026270000962540507
+      },
+      "history_anchors_missing": [],
+      "plan_cutoff_matches": null,
+      "provider_attempts_by_purpose": {},
+      "sql_attempts": 0,
+      "new_cost_usd": "0",
+      "request_seconds": 0.004930707975290716,
+      "trace_sha256": "490f68636f832f57f954e2d823eff539b95d34e0b18756c1cc4ea696999a449a"
+    }
+  ]
+}

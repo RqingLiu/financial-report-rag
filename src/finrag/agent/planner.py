@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from finrag.agent.scope import report_year_constraints
+from finrag.agent.scope import EXCLUDE, report_year_constraints
 from finrag.core.files import atomic_json, digest, read_jsonl
 from finrag.core.models import Filing
 from finrag.ingestion.chunk import token_count
@@ -112,6 +112,7 @@ class PipelineConfig(Contract):
     max_search_calls: int = Field(default=192, ge=1, le=256)
     max_unique_candidates: int = Field(default=512, ge=1, le=1024)
     max_catalog_tokens: int = Field(default=6000, ge=500, le=20000)
+    compact_planner_payload: bool = False
     context_candidate_limit: int = Field(default=80, ge=10, le=512)
     context_k: int = Field(default=10, ge=1, le=30)
     context_tokens: int = Field(default=8000, ge=1000, le=16000)
@@ -136,12 +137,18 @@ class PlanRejected(ValueError):
 
 
 class Catalog:
-    def __init__(self, filings, companies=None):
+    def __init__(self, filings, companies=None, *, segment_labels=None):
         self.filings = list(filings)
         self.by_id = {f.id: f for f in self.filings}
         self.by_company_year = {}
+        self._segment_sources = {}
+        self._eligible_segments = {}
+        segment_labels = segment_labels or {}
         for f in self.filings:
             self.by_company_year.setdefault((f.ticker, f.fiscal_year), []).append(f)
+            for name in segment_labels.get(f.id, {}):
+                _, documents = self._segment_sources.setdefault(name.casefold(), (name, []))
+                documents.append(f)
         registered = {c["ticker"].upper(): c for c in (companies or [])}
         self.companies = {}
         for f in self.filings:
@@ -185,13 +192,66 @@ class Catalog:
         return cls(filings, list(known.values()))
 
     def metadata(self, as_of):
+        names = {}
+        for name, filings in self._business_sources(as_of):
+            names.setdefault(filings[0].ticker, {})[name] = [f.id for f in filings]
         return [
             {
                 **{k: v for k, v in row.items() if k != "reports"},
                 "reports": [f for f in row["reports"] if f["filed_at"] <= str(as_of)],
+                **({"business_references": names[row["ticker"]]} if row["ticker"] in names else {}),
             }
             for row in self.companies.values()
         ]
+
+    def _business_sources(self, as_of):
+        if not self._segment_sources:
+            return []
+        cutoff = str(as_of)
+        if cutoff not in self._eligible_segments:
+            result = []
+            legal_names = {
+                name.casefold()
+                for ticker, row in self.companies.items()
+                for name in [ticker, row["name"], *row["aliases"]]
+                if name
+            }
+            for name, documents in self._segment_sources.values():
+                eligible = [f for f in documents if f.filed_at <= cutoff]
+                owners = {f.ticker for f in eligible}
+                if (
+                    name.casefold() not in legal_names
+                    and len(owners) == 1
+                    and self.mentions(name) <= owners
+                ):
+                    result.append((name, eligible))
+            self._eligible_segments[cutoff] = result
+        return self._eligible_segments[cutoff]
+
+    def _business_matches(self, text, as_of):
+        for name, filings in self._business_sources(as_of):
+            for match in re.finditer(
+                rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])", text, re.IGNORECASE
+            ):
+                yield match, filings[0].ticker
+
+    def business_mentions(self, text, as_of, *, include_excluded=False):
+        """Return exact business phrases and their unique eligible issuers."""
+        return {
+            match.group(): ticker
+            for match, ticker in self._business_matches(text, as_of)
+            if include_excluded or not EXCLUDE.search(text[:match.start()])
+        }
+
+    def issuer_text(self, text, as_of):
+        """Mask business names when detecting explicit legal-issuer mentions."""
+        matches = list(self._business_matches(text, as_of))
+        if not matches:
+            return text
+        masked = list(text)
+        for match, _ in matches:
+            masked[match.start() : match.end()] = " " * len(match.group())
+        return "".join(masked)
 
     def mentions(self, text):
         found = set()
@@ -204,17 +264,22 @@ class Catalog:
                     found.add(ticker)
         return found
 
-    def explicit_exclusions(self, text):
+    def explicit_exclusions(self, text, as_of=None):
         excluded = set()
+        business_starts = {}
+        if as_of is not None:
+            for match, _ in self._business_matches(text, as_of):
+                business_starts[match.start()] = max(match.end(), business_starts.get(match.start(), 0))
         for ticker, c in self.companies.items():
             for alias in [ticker, c["name"], *c["aliases"]]:
-                if re.search(
-                    r"(?:不要|排除|不含|不包括|excluding\s+|exclude\s+|except\s+)\s*"
+                matches = re.finditer(
+                    r"(?:不要|排除|不含|不包括|excluding\s+|exclude\s+|except\s+)\s*("
                     + re.escape(alias)
-                    + r"(?![A-Za-z0-9_])",
+                    + r")(?![A-Za-z0-9_])",
                     text,
                     re.IGNORECASE,
-                ):
+                )
+                if any(m.end(1) > business_starts.get(m.start(1), -1) for m in matches):
                     excluded.add(ticker)
         return excluded
 
@@ -229,6 +294,10 @@ class Catalog:
 
 
 PLANNER_VERSION = "catalog-queryplan-v4-temporal-scope"
+BUSINESS_SCOPE_GUIDANCE = """
+catalog 中的 business_references 是在本轮截止日前已披露的业务分部名称和来源报告。用户要求查询其中某个确切名称时，可用原问或允许的历史中逐字的名称作为 source_mention，ticker 取所属发行人。保留实际业务范围。只问分部时不要查公司合并指标，也不要把业务分部名当作另一家上市公司。排除一个分部并不排除发行人其他业务。含糊或未验证的业务名先澄清。
+已明确分部和可沿用的比较期间，只问该分部利润率时先核对分部披露。如果仅能用同口径的分部经营利润除以分部收入作答，标明这是经营利润率。如果多种口径均有披露且选择会改变结论，再澄清。
+"""
 PLANNER_PROMPT = """你是SEC财报检索规划器，输出json；不回答财务问题，不编造数字或SQL。
 根据原问、用户阅读背景、已确认约束和语料catalog规划。catalog仅说明可用报告，不代表用户要查全部公司。
 公司通过名称/别名/上下文映射至catalog ticker；中文与英文公司标识连写也有效，不要求空格。
@@ -296,22 +365,33 @@ def validate_plan(
             confirmed["ticker"], set(confirmed.get("report_years") or [])
         )
     confirmed_exclusions = set(confirmed.get("excluded_tickers", []))
-    if excluded - catalog.mentions(explicit_text) - confirmed_exclusions:
+    named_issuer_text = catalog.issuer_text(explicit_text, plan.as_of)
+    explicit_issuers = catalog.mentions(named_issuer_text)
+    if excluded - explicit_issuers - confirmed_exclusions:
         raise PlanRejected("unsupported_exclusion")
     if len(selected) != len(plan.companies) or covered_companies & excluded:
         raise PlanRejected("duplicate_or_excluded_company")
     if selected - set(catalog.companies) and plan.action == "retrieve":
         raise PlanRejected("unknown_company_selected")
-    if catalog.explicit_exclusions(explicit_text) - excluded:
+    explicit_exclusions = catalog.explicit_exclusions(explicit_text, plan.as_of)
+    if explicit_exclusions - excluded:
         raise PlanRejected("explicit_exclusion_lost")
     # Non-retrieval outcomes can explicitly explain unresolved companies.
-    if catalog.mentions(explicit_text) - covered_companies - excluded and plan.action == "retrieve":
+    if explicit_issuers - covered_companies - excluded and plan.action == "retrieve":
         raise PlanRejected("explicit_company_lost")
-    if plan.action == "retrieve" and covered_companies - catalog.mentions(text) - set(
-        confirmed_companies
+    if plan.action == "retrieve" and (
+        set(catalog.business_mentions(request.question, plan.as_of).values()) - covered_companies
     ):
+        raise PlanRejected("explicit_business_issuer_lost")
+    businesses = catalog.business_mentions(text, plan.as_of) if plan.action == "retrieve" else {}
+    source_issuer_text = catalog.issuer_text(text, plan.as_of)
+    mentioned_issuers = catalog.mentions(source_issuer_text)
+    unsupported = (
+        covered_companies - mentioned_issuers - set(businesses.values()) - set(confirmed_companies)
+    )
+    if plan.action == "retrieve" and unsupported:
         document = catalog.by_id.get(confirmed.get("report_document_id"))
-        if document is None or covered_companies - catalog.mentions(text) != {document.ticker}:
+        if document is None or unsupported != {document.ticker}:
             raise PlanRejected("unrequested_company_selected")
     if (
         confirmed_companies
@@ -332,7 +412,9 @@ def validate_plan(
                 and document.ticker == scope.ticker
                 and scope.source_mention == document.id
             )
-            if matched != {scope.ticker} and not opaque_confirmation:
+            business_binding = businesses.get(scope.source_mention) == scope.ticker
+            issuer_binding = matched == {scope.ticker} and scope.source_mention in source_issuer_text
+            if not issuer_binding and not opaque_confirmation and not business_binding:
                 raise PlanRejected("company_mention_alias_mismatch")
             fixed_years = confirmed_companies.get(scope.ticker)
             if fixed_years and years_by_company[scope.ticker] != fixed_years:
@@ -359,7 +441,11 @@ def validate_plan(
     )
     if plan.action == "retrieve" and (plan.period_basis != "fact_fy" or report_syntax):
         try:
-            required, excluded_years = report_year_constraints(request_text, catalog.companies)
+            issuer_aliases = catalog.companies.copy()
+            for phrase, ticker in catalog.business_mentions(request_text, plan.as_of).items():
+                row = issuer_aliases[ticker]
+                issuer_aliases[ticker] = {**row, "aliases": [*row["aliases"], phrase]}
+            required, excluded_years = report_year_constraints(request_text, issuer_aliases)
         except ValueError as exc:
             raise PlanRejected(str(exc)) from None
         for ticker, years in years_by_company.items():
@@ -477,6 +563,37 @@ def plan_request(request, catalog, config, llm, cache_dir):
     )
 
 
+def _without_schema_titles(schema):
+    if isinstance(schema, bool):
+        return schema
+    projected = {key: value for key, value in schema.items() if key != "title"}
+    # Only traverse schema positions. A property named "title" and literal
+    # values in default, examples and enum are part of the actual contract.
+    for key in ("$defs", "properties", "patternProperties", "dependentSchemas"):
+        if key in projected:
+            projected[key] = {
+                name: _without_schema_titles(value) for name, value in projected[key].items()
+            }
+    for key in ("allOf", "anyOf", "oneOf", "prefixItems"):
+        if key in projected:
+            projected[key] = [_without_schema_titles(value) for value in projected[key]]
+    for key in (
+        "items", "contains", "additionalProperties", "propertyNames",
+        "if", "then", "else", "not",
+    ):
+        if key in projected:
+            projected[key] = _without_schema_titles(projected[key])
+    return projected
+
+
+def compact_planner_payload(payload):
+    return json.dumps(
+        {**payload, "response_contract": _without_schema_titles(payload["response_contract"])},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
 def _plan_with_contract(
     request,
     catalog,
@@ -492,21 +609,38 @@ def _plan_with_contract(
     repair_guidance="",
     should_cache=None,
 ):
+    text = (
+        request.question
+        + "\n"
+        + request.reading_context
+        + "\n"
+        + json.dumps(request.confirmed_context or {}, ensure_ascii=False)
+    )
+    mentions = catalog.business_mentions(text, request.as_of, include_excluded=True)
+    if not mentions and conversation and not catalog.mentions(text):
+        history = json.dumps(conversation, ensure_ascii=False)
+        mentions = catalog.business_mentions(history, request.as_of)
+    relevant_names = {name.casefold() for name in mentions}
     metadata = catalog.metadata(request.as_of)
+    for row in metadata:
+        references = {
+            name: documents
+            for name, documents in row.pop("business_references", {}).items()
+            if name.casefold() in relevant_names
+        }
+        if references:
+            row["business_references"] = references
+    if relevant_names:
+        prompt += BUSINESS_SCOPE_GUIDANCE
+        version += "-business-references"
     encoded = json.dumps(metadata, ensure_ascii=False)
     if token_count(encoded) > config.max_catalog_tokens:
         # Large catalogs: use explicit metadata aliases to narrow prompt input only.
         # Full catalog still validates exclusions/unknown entities and selected reports.
-        text = (
-            request.question
-            + "\n"
-            + request.reading_context
-            + "\n"
-            + json.dumps(request.confirmed_context or {}, ensure_ascii=False)
-        )
-        mentioned = catalog.mentions(text)
+        mentioned = catalog.mentions(text) | set(mentions.values())
         if conversation is not None:
-            mentioned.update(catalog.mentions(json.dumps(conversation, ensure_ascii=False)))
+            history = json.dumps(conversation, ensure_ascii=False)
+            mentioned.update(catalog.mentions(history))
         metadata = [r for r in metadata if r["ticker"] in mentioned]
         if (
             not metadata
@@ -519,20 +653,20 @@ def _plan_with_contract(
     )
     research_contract["required"].append("temporal_scope")
     research_contract["properties"]["temporal_scope"] = {"$ref": "#/$defs/TemporalScope"}
+    payload = {
+        "request": request.model_dump(mode="json"),
+        "catalog": metadata,
+        "response_contract": response_contract,
+        **({"conversation": conversation} if conversation is not None else {}),
+    }
+    if config.compact_planner_payload:
+        version += "-compact-schema-v1"
+        encoded_payload = compact_planner_payload(payload)
+    else:
+        encoded_payload = json.dumps(payload, ensure_ascii=False)
     messages = [
         {"role": "system", "content": prompt},
-        {
-            "role": "user",
-            "content": json.dumps(
-                {
-                    "request": request.model_dump(mode="json"),
-                    "catalog": metadata,
-                    "response_contract": response_contract,
-                    **({"conversation": conversation} if conversation is not None else {}),
-                },
-                ensure_ascii=False,
-            ),
-        },
+        {"role": "user", "content": encoded_payload},
     ]
     key = digest(json.dumps([version, messages], ensure_ascii=False))
     path = Path(cache_dir) / f"{key}.json"

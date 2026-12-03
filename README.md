@@ -15,7 +15,45 @@ Answers use the published corpus; the agent does not browse the Web autonomously
 
 ## Evaluation results
 
-### Latest end-to-end baseline: 41 cases
+| Configuration or run | What it represents |
+| --- | --- |
+| [Default serving](configs/serving.json) | The regular local API and demo. Dense HNSW retrieval, Top 80 LLM reranking, cited generation, and request limits. The live conversation entry is opt-in. |
+| [Frozen development candidate](configs/conversation-memory-evaluation.json) | Explicit evaluation profile with source-verified lookup, calculations, and reuse. It produced the 49-turn development results below. |
+| [Independent memory acceptance](docs/conversation-memory-evaluation.zh-CN.md#独立验收与离线复核) | Two experiments on the same frozen downstream profile. A uses structured state and the last two user turns. B adds on-demand summaries. |
+
+### Multi-turn development set · 2026-11-29
+
+The frozen candidate passed **49/49** development turns, up from **28/49** on v5. Answer delivery rose from **36/43 to 43/43**, required numeric checks from **5/16 to 16/16**, and complete dialogues from **2/13 to 13/13**. Both necessary-clarification controls passed. The review found zero material financial or source errors, down from four.
+
+| Answer quality / 100 | Initial run | Prior v5 | Frozen candidate |
+| --- | ---: | ---: | ---: |
+| Completeness | 62.8 | 73.5 | 100.0 |
+| Truthfulness | 63.7 | 76.3 | 99.1 |
+| Evidence faithfulness | 67.9 | 79.5 | 98.6 |
+| Relevance | 56.7 | 64.2 | 89.8 |
+| Clarity | 63.3 | 72.1 | 92.6 |
+
+Scores use all 43 answerable turns, with zero credit for missing answers. The seven recovered answers added **16.3 points** to both completeness and relevance. Improvements on the 36 already-delivered turns added another **10.2 completeness points** and **9.3 relevance points**, on the same 43-turn denominator.
+
+#### What changed in this iteration
+
+| Change | What the paired traces show |
+| --- | --- |
+| Keep the confirmed comparison separate from the latest topic | Store the issuer, metric, fiscal year, restated basis and source reference. Revalidate the cited filing before using it. S01.T13 recovered the FY2024 restated segment baseline after an intervening consolidated-profit question, then calculated **$1,668 million**. [Comparison reuse](src/finrag/agent/comparison_reuse.py) |
+| Look up published tables before planning a new search | Resolve named businesses against the filing catalog. Reuse an eligible cited table or make a bounded read of the same filing. D11 could bind AWS to Amazon and answer with segment sales and margins. D02.T02 reformatted two previously supported facts without a new research search. [Segment lookup](src/finrag/agent/published_segment.py) · [Formatting reuse](src/finrag/agent/presentation.py) |
+| Calculate from verified rows | Check the metric, dated columns, units and accounting basis before Decimal arithmetic. D06.T02 used actual fiscal-year lengths of 364 and 371 days for inventory turnover. D12.T02 computed **9.56 percentage points** from unrounded inputs. [Inventory days](src/finrag/answering/inventory_days.py) · [Segment margin](src/finrag/answering/segment_margin.py) |
+| Answer what the filings establish and state what is missing | Reuse the verified scope and return the disclosure boundary directly. D03.T03 explains why the two companies' revenue figures cannot establish market share. D09.T03 preserves the direct-customer shares while explaining why they cannot establish end use. Evidence-boundary passes rose from **2/6 to 6/6**. [Market share](src/finrag/agent/market_share.py) · [Customer disclosures](src/finrag/agent/customer_disclosure.py) |
+| Isolate invalid reranker scores | Keep valid candidate grades when individual rows fail validation. D04.T01 quarantined two rows and still had the required segment table in context. Across the 20 turns with paired retrieval and context records, Top 80 and final exact source-span coverage held at **98.8%**. [Rerank validation](src/finrag/retrieval/rerank.py) |
+
+The five-turn prompt-only pilot lowered relevance from 72 to 64 on that subset. It stayed outside the frozen candidate. The iteration then used saved traces to test source-bound routes and numerical checks before running all 13 dialogues in order. The combined run measures the candidate as a whole. The paired traces identify specific fixes, and exact score gains per component would require isolated comparisons. [Iteration log](specs/016-conversational-rag/tasks.md#conversation-evaluation-follow-up) · [Stage analysis and score breakdown](docs/conversation-results.zh-CN.md#提升来自哪里).
+
+The warm-cache rerun used the published PostgreSQL index, 80 live vector searches, 40 cached rerank batches and 20 new DeepSeek calls. New usage cost **$0.09383** at conservative list rates. All five scores cleared the development threshold of 80. [Per-turn scores and stage data](reports/public/conversation49-candidate-live.json).
+
+### Independent memory acceptance · 2026-11-30
+
+The A/B attempted **44 of 48 scheduled turns**. A generation transport error interrupted one B dialogue. Both arms then completed the remaining three comparable dialogues, 18 turns each. A passed **14/16** answerable turns and B passed **15/16** under the same rubric. Each passed both clarification and disclosure-date controls. Relevance was **76.25/78.75** for A/B. B made **zero** summary calls because the history route rejected the old-correction request before archive access. The independent release gate remains open. [Denominators, results and offline Trace replay](docs/conversation-memory-evaluation.zh-CN.md#独立验收与离线复核).
+
+### Single-turn end-to-end baseline (41 cases)
 
 **Run: 2026-11-11; offline review: 2026-11-12. Provisional development results, pending human calibration.** All 41 cases were attempted; 38 produced answers and three failed at planner validation. These are canonical intents derived from **20 parent question families**, not 41 independent user queries or a held-out test. The 12 previously accepted pilot references were retained; the other 29 were agent-audited against source filings.
 
@@ -72,20 +110,6 @@ The early five-chunk/28-combination study reached **86% frozen-test Recall@10**,
 | Dense + dedicated CrossEncoder | 94.47% | 80.95% | 59.20% | 4/20 |
 
 These are evidence-recall comparisons, **not answer-quality scores or concurrent A/B tests**. Each used 342 SQL searches, exact vector search, Top20/job, a Top80 reranking window, saved plans and some reused grades. Dense + LLM remains the default; the BM25 gain alone was not treated as generalization evidence. Full-pool reranking reached 71.45% with higher cost; a separate focused-query experiment reached 69.81%. Other arithmetic/answer follow-ups, regressions and ANN conditions are in [the experiment guide](docs/experiments.md) and [public experiment evidence](reports/public/experiments/README.md).
-
-### Multi-turn answer evaluation
-
-The latest live rerun attempted **49/49** development turns. Strict passes moved from **25/49 to 28/49**, with substantive delivery on **36/43** answerable turns and **5/16** required numeric checks correct. Two mandatory clarification controls are scored separately.
-
-| Answer quality / 100 | Initial run | Latest run |
-| --- | ---: | ---: |
-| Completeness | 62.8 | 73.5 |
-| Truthfulness | 63.7 | 76.3 |
-| Evidence faithfulness | 67.9 | 79.5 |
-| Relevance | 56.7 | 64.2 |
-| Clarity | 63.3 | 72.1 |
-
-Scores include all 43 answerable turns, with zero credit for missing delivery. Each dimension has an 80/100 minimum and material financial or source-integrity errors block acceptance. [Per-turn report and failure analysis](docs/conversation-results.zh-CN.md) · [Machine-readable scores and stage data](reports/public/conversation49-v5.json).
 
 ### Conversation foundation checks (offline)
 
@@ -302,7 +326,7 @@ python -m finrag.evaluation check-data
 FINRAG_INTEGRATION=1 python -m pytest tests/test_serving_database.py -q
 ```
 
-The [33-case pilot](data/evaluation/pilot/README.md) includes canonical/raw-mock pairs, boundaries and clarification continuations. These provide development regressions, not a measured natural-query or independent holdout score. Next priorities are planner report-versus-fact-period handling, numeric units/actual periods, unsupported missing-data claims, and Top80/context losses under fixed budgets. Preserve passing controls and compare final-answer rubric scores after any separately authorized real run. The temporal-scope/UI changes have offline coverage; they have no new 41-case quality score. [Conversational RAG spec](specs/016-conversational-rag/spec.md) and [implementation/evaluation plan](specs/016-conversational-rag/plan.md) cover persistent memory, evidence reuse, incremental retrieval, clarification recovery and cost-controlled ablations; F0–F6 storage/state/orchestration and the conversation UI/API are implemented and tested offline; semantic memory/rewrite/reuse policy selection remains planned.
+The [33-case pilot](data/evaluation/pilot/README.md) covers canonical/raw-mock pairs, boundaries and clarifications. The next memory changes target three reproduced failures: invalid history-route fields, continuation with unresolved clarification, and answer status affected by unrequested analysis. Use the recorded turns for regression and reserve fresh dialogue families for the next acceptance run. Measure cold-cache cost separately. [Conversational RAG spec](specs/016-conversational-rag/spec.md) · [Implementation and evaluation plan](specs/016-conversational-rag/plan.md).
 
 [Architecture](docs/architecture.md) · [Ingestion](docs/data-and-ingestion.md) · [Evaluation methods](docs/evaluation.md) · [Workflow explorer](docs/trace-explorer.md)
 

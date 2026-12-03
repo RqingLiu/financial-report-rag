@@ -1,0 +1,2 @@
+{"dialogue_id":"M03","ticker":"NVDA","field":"formula","topic":"cash_distributions","anchors":[{"client_key":"M03.T01","excerpt":"现金流量表里实际回购付款加实付现金股息，授权额度不算"}],"through_sequence":2}
+{"dialogue_id":"M04","ticker":"AMZN","field":"metric","topic":"selected_store_revenue_line","anchors":[{"client_key":"M04.T01","excerpt":"先试试第三方卖家服务"},{"client_key":"M04.T02","excerpt":"前面选错了，我要看的是订阅服务，和 Prime 这些相关","supersedes":["M04.T01"]}],"through_sequence":3}

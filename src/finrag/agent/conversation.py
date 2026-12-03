@@ -9,21 +9,56 @@ from langgraph.runtime import Runtime
 from langsmith import tracing_context
 from pydantic import Field
 
+from finrag.agent.cash_flow_followup import PARTIAL_VERSION as CASH_FLOW_PARTIAL_VERSION
+from finrag.agent.cash_flow_followup import cash_flow_followup, flow_request
+from finrag.agent.comparison_reuse import (
+    baseline_request,
+    comparable_answer,
+    comparison_request,
+    temporary_group_request,
+)
+from finrag.agent.consolidated_followup import statement_followup, statement_request
+from finrag.agent.conversation_baselines import references_pending_option
+from finrag.agent.conversation_cutoff import CutoffDecision, resolve_cutoff
+from finrag.agent.conversation_layers import HistoryDecision, apply_baseline_mutation, registry_for
 from finrag.agent.conversation_planning import (
     ConversationPlanningContext,
     build_planning_context,
     observed_report_ids,
 )
-from finrag.agent.planner import Contract, Plan, Request
+from finrag.agent.customer_disclosure import customer_end_use, customer_use_request
+from finrag.agent.filing_period import period_end_answer, period_question
+from finrag.agent.inventory_followup import inventory_quarter_boundary, quarter_question
+from finrag.agent.market_share import market_share_boundary, proposed_denominator
+from finrag.agent.pinned_business_table import pinned_table_question, reuse_pinned_business_table
+from finrag.agent.planner import Contract, Plan, PlanRejected, Request
 from finrag.agent.policy import RunControl, RunPolicy, bind_control, terminal_failure
+from finrag.agent.presentation import (
+    TableRequest,
+    capture_presentation,
+    format_request,
+    rehydrate,
+    transform,
+)
+from finrag.agent.published_segment import follow_segment, segment_question
+from finrag.agent.segment_attribution import attribution_question, follow_attribution
+from finrag.agent.segment_followup import YOY_MARGIN, prior_operating_margin
 from finrag.agent.state import (
+    BaselineRegistry,
     Conversation,
     ConversationTurn,
     PendingClarification,
+    PresentationSnapshot,
     ResolvedIntent,
     TurnInput,
     TurnResult,
     apply_comparison_patch,
+)
+from finrag.answering.statement_lookup import (
+    lookup_consolidated_line,
+    lookup_year,
+    render_consolidated_line,
+    requested_consolidated_line,
 )
 from finrag.core.tracing import Trace
 
@@ -64,13 +99,80 @@ class PreparedTurn:
     decision: RetrievalDecision
     plan: Plan | None = None  # Trusted adapter input, never a client HTTP field.
     planning_context: ConversationPlanningContext | None = None
+    table_request: TableRequest | None = None
+    presentation_prior: ConversationTurn | None = None
+    comparison_reuse: bool = False
+    period_lookup: bool = False
+    customer_disclosure: bool = False
+    cash_flow_basis: bool = False
+    history_decision: HistoryDecision | None = None
+    cutoff: CutoffDecision | None = None
+    recent_turns: tuple[ConversationTurn, ...] = ()
+    baseline_registry: BaselineRegistry | None = None
 
 
-def prepare_research_turn(conversation, turn, history, *, eligible_results=()):
+def prepare_research_turn(
+    conversation, turn, history, *, eligible_results=(), presentation_reuse=False,
+    layered_baselines=False,
+):
     """Opt-in preparation for callers injecting the existing research executor."""
+    history = list(history)
     context = build_planning_context(conversation, turn, history, eligible_results=eligible_results)
     scope = turn.input.scope_patch.apply(conversation.scope)
     raw = turn.input.raw_message
+    patch = turn.input.scope_patch
+    previous = next((
+        old for old in history
+        if old.conversation_id == conversation.id and old.sequence == turn.sequence - 1
+        and old.status == "completed" and old.result and not old.result.error_code
+        and old.result.disclosure_as_of
+    ), None)
+    cutoff = resolve_cutoff(
+        raw, scope.as_of or conversation.default_as_of, locked=context.cutoff_locked,
+        previous_turn=(previous.result.disclosure_as_of, previous.id) if previous else None,
+    )
+    registry = registry_for(conversation) if layered_baselines else None
+    if (
+        registry is not None and cutoff.reason == "conversation_default"
+        and (pending := context.pending_clarification) and pending.baseline_options
+        and "as_of" not in patch.set.model_fields_set and "as_of" not in patch.clear
+        and references_pending_option(raw, pending, registry)
+    ):
+        origin = next((item for item in history if item.id == pending.originating_turn_id
+                       and item.conversation_id == conversation.id and item.status == "completed"), None)
+        if origin and origin.result and origin.result.disclosure_as_of:
+            cutoff = CutoffDecision(
+                cutoff.original, origin.result.disclosure_as_of, "baseline_clarification_cutoff",
+                source_turn_id=origin.id,
+            )
+    reuse = (
+        presentation_reuse and turn.input.interaction != "topic_switch" and not turn.input.clarification_id
+        and not patch.set.model_fields_set and not patch.clear and not turn.input.comparison_patch
+        and conversation.pending is None
+    )
+    table = format_request(raw) if reuse else None
+    finance = reuse and (YOY_MARGIN.fullmatch(raw.strip()) or requested_consolidated_line(raw))
+    baseline = bool(reuse and baseline_request(raw))
+    temporary_group = bool(reuse and temporary_group_request(raw))
+    period = bool(reuse and period_question(raw))
+    market_share = bool(reuse and proposed_denominator(raw))
+    pinned_table = bool(reuse and pinned_table_question(raw))
+    statement = bool(reuse and statement_request(raw))
+    segment = bool(reuse and (segment_question(raw) or attribution_question(raw)))
+    quarter = bool(reuse and quarter_question(raw))
+    cash_flow = bool(reuse and flow_request(raw))
+    prior = next((
+        old for old in history
+        if old.sequence == turn.sequence - 1 and old.conversation_id == turn.conversation_id
+        and old.status == "completed" and old.result
+        and (
+            old.result.outcome == "answered"
+            or (cash_flow and old.result.outcome == "partial_answer"
+                and old.result.prompt_id == CASH_FLOW_PARTIAL_VERSION)
+        )
+        and not old.result.error_code and old.result.presentation is not None
+    ), None) if any((table, finance, baseline, temporary_group, period, market_share,
+                    pinned_table, statement, segment, quarter, cash_flow)) else None
     return PreparedTurn(
         request=Request(
             question=raw,
@@ -91,10 +193,20 @@ def prepare_research_turn(conversation, turn, history, *, eligible_results=()):
         decision=RetrievalDecision(
             policy_id="research-plan",
             version="1",
-            route="retrieve_full",
-            reason="The inner plan decides whether to retrieve or clarify.",
+            route="transform" if table else "retrieve_full",
+            reason="Reformat the immediately prior cited result." if table
+            else "The inner plan decides whether to retrieve or clarify.",
         ),
         planning_context=context,
+        table_request=table,
+        presentation_prior=prior,
+        comparison_reuse=baseline or bool(reuse and comparison_request(raw)),
+        period_lookup=period,
+        customer_disclosure=bool(reuse and customer_use_request(raw)),
+        cash_flow_basis=cash_flow,
+        cutoff=cutoff,
+        recent_turns=tuple(history),
+        baseline_registry=registry,
     )
 
 
@@ -177,6 +289,10 @@ def build_conversation_graph(checkpointer):
                     else None
                 ),
             }
+            if ctx.prepared.history_decision is not None:
+                stage["outputs"]["history_decision"] = ctx.prepared.history_decision.model_dump(mode="json")
+            if ctx.prepared.cutoff and ctx.prepared.cutoff.reason != "conversation_default":
+                stage["outputs"]["disclosure_cutoff"] = ctx.prepared.cutoff.trace()
         return {"phase": "prepared"}
 
     def execute(state, runtime: Runtime[ConversationContext]):
@@ -186,6 +302,11 @@ def build_conversation_graph(checkpointer):
             ctx.result = TurnResult.model_validate(
                 ctx.execute(ctx.prepared, ctx.turn, ctx.trace, ctx.control)
             )
+            if ctx.result.baseline_mutation is not None:
+                try:
+                    apply_baseline_mutation(ctx.conversation, ctx.turn, ctx.result)
+                except ValueError as exc:
+                    raise PlanRejected(str(exc)) from exc
             ctx.control.check()
             stage["outputs"] = {
                 "outcome": str(ctx.result.outcome),
@@ -330,12 +451,17 @@ class ConversationCoordinator:
             anchor = (
                 result.resolved_intent.comparison_source_turn_id if result.resolved_intent else None
             )
+            cutoff = ctx.prepared.cutoff
+            if cutoff and not cutoff.needs_clarification and not result.error_code:
+                result.disclosure_as_of = cutoff.effective
             result.source_turn_ids = list(
                 dict.fromkeys(
                     [
+                        *result.source_turn_ids,
                         *ctx.prepared.memory.source_turn_ids,
                         *ctx.prepared.resolution.source_turn_ids,
                         *([anchor] if anchor else []),
+                        *([cutoff.source_turn_id] if cutoff and cutoff.source_turn_id else []),
                     ]
                 )
             )
@@ -369,7 +495,10 @@ class ExistingTurnExecutor:
     PaidClient follows the coordinator's explicit provider policy and shared limits.
     """
 
-    def __init__(self, config, store, model, embedder, ce=None):
+    def __init__(self, config, store, model, embedder, ce=None, *, history_recovery=None,
+                 baseline_selection=None):
+        self.history_recovery = history_recovery
+        self.baseline_selection = baseline_selection
         self.config, self.store, self.model, self.embedder, self.ce = (
             config,
             store,
@@ -378,8 +507,248 @@ class ExistingTurnExecutor:
             ce,
         )
 
+    def _reuse_financial_evidence(self, prepared, trace, control):
+        from psycopg import Error
+
+        from finrag.answering.segment_margin import verified_segment_margin
+
+        prior, ctx, request = prepared.presentation_prior, prepared.planning_context, prepared.request
+        if ctx is None or prior is None or prior.id != ctx.latest_focus_turn_id:
+            return None
+        lookup = requested_consolidated_line(request.question)
+        if not lookup and (not self.config.segment_routing or not YOY_MARGIN.fullmatch(request.question.strip())):
+            return None
+        stage_name = "consolidated_statement_reuse" if lookup else "segment_margin_reuse"
+        with trace.stage(stage_name, {
+            "source_turn_id": prior.id, "question": request.question, "as_of": str(request.as_of),
+        }) as stage:
+            try:
+                catalog = self.store.catalog()
+                if lookup:
+                    if not (year := lookup_year(request, ctx)):
+                        stage["outputs"] = {"decision": "scope_not_bound"}
+                        return None
+                    metric, labels = lookup
+                    intent = ResolvedIntent(
+                        question=request.question, tickers=ctx.latest_focus.tickers, fact_years=[year],
+                        metric=metric, business_scope=ctx.latest_focus.business_scope,
+                        history_source_turn_ids=[prior.id],
+                    )
+                else:
+                    if not (binding := prior_operating_margin(request, ctx, catalog)):
+                        stage["outputs"] = {"decision": "scope_not_bound"}
+                        return None
+                    name, intent = binding
+                snapshot = prior.result.presentation
+                evidence = rehydrate(snapshot, request, self.store) or {}
+                evidence = {key: e for key, e in evidence.items() if e["document_id"] in ctx.prior_report_ids}
+                resolution = {"intent": intent.model_dump(mode="json"), "retained_result_ids": []}
+                if lookup:
+                    match = lookup_consolidated_line(
+                        evidence, catalog, self.store.block_payloads, ticker=intent.tickers[0], year=year, labels=labels,
+                    )
+                    answer = render_consolidated_line(match, metric) if match else None
+                else:
+                    answer = verified_segment_margin({
+                        "segment_margin_reference": name,
+                        "plan": {"needs": [{"id": "n1"}], "as_of": str(request.as_of)},
+                        "conversation_resolution": resolution,
+                        "runtime_evidence": [{**e, "citation": key} for key, e in evidence.items()],
+                    }, self.store.block_payloads)
+            except Error:
+                stage["outputs"] = {"decision": "source_metadata_unavailable"}
+                return None
+            if not answer:
+                stage["outputs"] = {"decision": "eligible_statement_unavailable"}
+                return None
+            control.enter_node("answer")
+            trace.operation_id = control.operation_id
+            citation, = answer["structured_answer"]["sections"][0]["citations"]
+            doc = evidence[citation]["document_id"]
+            trace.data.update(
+                status="generated", conversation_resolution=resolution, generation=answer,
+                runtime_evidence=[{**evidence[citation], "citation": citation}],
+            )
+
+            stage["outputs"] = {
+                "decision": "reused", "document_id": doc, "citation": citation,
+                "business_scope": intent.business_scope, "fact_years": intent.fact_years,
+                **({"source_value": answer["source_value"]} if lookup
+                   else {"calculations": answer["arithmetic_audit"]["results"]}),
+            }
+            return TurnResult(
+                outcome="answered", answer=answer["answer"], route="reuse_evidence",
+                reason="verified_prior_consolidated_line" if lookup else "verified_prior_segment_margin",
+                resolved_question=request.question,
+                resolved_intent=intent, source_turn_ids=[prior.id], report_document_ids=[doc],
+                citation_map={citation: {"source_turn_id": prior.id, "previous_id": citation, "document_id": doc}},
+                presentation=PresentationSnapshot(
+                    as_of=request.as_of, statements=[answer["answer"]], citations={citation: snapshot.citations[citation]},
+                ),
+                pending_action="clear", prompt_id=answer["prompt_version"],
+            )
+
+    def _reuse_comparison(self, prepared, trace, control):
+        from psycopg import Error
+
+        with trace.stage("restated_comparison_reuse", {"question": prepared.request.question}) as stage:
+            try:
+                verified = comparable_answer(
+                    prepared, self.store, temporary_reuse=self.config.verified_temporary_group_reuse,
+                )
+            except Error:
+                stage["outputs"] = {"decision": "source_metadata_unavailable"}
+                return None
+            if not verified:
+                stage["outputs"] = {"decision": "source_or_scope_unverified"}
+                return None
+            result, evidence, row = verified
+            control.enter_node("answer")
+            trace.operation_id = control.operation_id
+            trace.data.update(
+                status="generated", runtime_evidence=evidence,
+                conversation_resolution={"intent": result.resolved_intent.model_dump(mode="json"), "retained_result_ids": []},
+                generation={"answer": result.answer, "prompt_version": "verified-restated-comparison-v1",
+                            "model_called": False, "structured_answer": {"sections": [{"need_id": "n1",
+                            "status": "supported", "answer": result.answer, "citations": ["E1"], "missing_evidence": []}],
+                            "limitations": []}},
+            )
+            if result.comparison_definition:
+                trace.data["comparison_definition"] = result.comparison_definition.model_dump(mode="json")
+            stage["outputs"] = {"decision": result.reason, "report_document_ids": result.report_document_ids,
+                                "source_turn_ids": result.source_turn_ids, "verified_row": row}
+            return result
+
+    def _answer_period_end(self, prepared, trace, control):
+        from psycopg import Error
+
+        with trace.stage("filing_period_metadata", {"question": prepared.request.question,
+                                                    "as_of": str(prepared.request.as_of)}) as stage:
+            try:
+                verified = period_end_answer(prepared, self.store)
+            except Error:
+                stage["outputs"] = {"decision": "catalog_unavailable"}
+                return None
+            if not verified:
+                stage["outputs"] = {"decision": "period_scope_unresolved"}
+                return None
+            result, metadata, evidence = verified
+            control.enter_node("answer")
+            trace.operation_id = control.operation_id
+            trace.data.update(
+                status="metadata_answer", runtime_evidence=evidence, metadata_response=metadata,
+                conversation_resolution={"intent": result.resolved_intent.model_dump(mode="json"), "retained_result_ids": []},
+            )
+            stage["outputs"] = {"decision": result.reason, **metadata, "reused_evidence": bool(evidence)}
+            return result
+
+    def _answer_market_share(self, prepared, trace, control):
+        from psycopg import Error
+
+        with trace.stage("market_share_boundary", {"question": prepared.request.question}) as stage:
+            try:
+                verified = market_share_boundary(prepared, self.store)
+            except Error:
+                stage["outputs"] = {"decision": "source_blocks_unavailable"}
+                return None
+            if not verified:
+                stage["outputs"] = {"decision": "prior_comparison_unverified"}
+                return None
+            result, evidence = verified
+            control.enter_node("answer")
+            trace.operation_id = control.operation_id
+            metadata = {
+                "answer": result.answer, "source": result.reason, "model_called": False,
+                "report_document_ids": result.report_document_ids,
+            }
+            trace.data.update(
+                status="insufficient_evidence", runtime_evidence=evidence, metadata_response=metadata,
+                conversation_resolution={
+                    "intent": result.resolved_intent.model_dump(mode="json"), "retained_result_ids": [],
+                },
+            )
+            stage["outputs"] = {**metadata, "source_turn_ids": result.source_turn_ids,
+                                "citations": result.citation_map}
+            return result
+
+    def _reuse_pinned_business_table(self, prepared, trace, control):
+        from psycopg import Error
+
+        with trace.stage("pinned_business_table", {"question": prepared.request.question}) as stage:
+            try:
+                verified = reuse_pinned_business_table(prepared, self.store)
+            except Error:
+                stage["outputs"] = {"decision": "source_blocks_unavailable"}
+                return None
+            if not verified:
+                stage["outputs"] = {"decision": "cited_annual_row_unverified"}
+                return None
+            result, evidence, generation = verified
+            control.enter_node("answer")
+            trace.operation_id = control.operation_id
+            trace.data.update(
+                status="generated", runtime_evidence=[evidence], generation=generation,
+                conversation_resolution={
+                    "intent": result.resolved_intent.model_dump(mode="json"), "retained_result_ids": [],
+                },
+            )
+            stage["outputs"] = {"decision": result.reason, "report_document_ids": result.report_document_ids,
+                                "source_turn_ids": result.source_turn_ids, **generation}
+            return result
+
+    def _answer_consolidated_statement(self, prepared, trace, control):
+        from psycopg import Error
+
+        with trace.stage("consolidated_statement_followup", {"question": prepared.request.question}) as stage:
+            try:
+                verified = statement_followup(prepared, self.store)
+            except Error:
+                stage["outputs"] = {"decision": "source_blocks_unavailable"}
+                return None
+            if not verified:
+                stage["outputs"] = {"decision": "consolidated_statement_unverified"}
+                return None
+            result, evidence, generation = verified
+            control.enter_node("answer")
+            trace.operation_id = control.operation_id
+            trace.data.update(
+                status="generated", runtime_evidence=[evidence], generation=generation,
+                conversation_resolution={
+                    "intent": result.resolved_intent.model_dump(mode="json"), "retained_result_ids": [],
+                },
+            )
+            stage["outputs"] = {"decision": result.reason, "report_document_ids": result.report_document_ids,
+                                "source_turn_ids": result.source_turn_ids, **generation}
+            return result
+
+    def _answer_source_bound(self, prepared, trace, control, name, resolve):
+        from psycopg import Error
+
+        with trace.stage(name, {"question": prepared.request.question}) as stage:
+            try:
+                verified = resolve(prepared, self.store)
+            except Error:
+                stage["outputs"] = {"decision": "source_blocks_unavailable"}
+                return None
+            if not verified:
+                stage["outputs"] = {"decision": "source_unverified"}
+                return None
+            result, evidence, generation = verified
+            control.enter_node("answer")
+            trace.operation_id = control.operation_id
+            trace.data.update(
+                status="generated" if result.outcome == "answered" else str(result.outcome),
+                runtime_evidence=evidence, generation=generation,
+                conversation_resolution={
+                    "intent": result.resolved_intent.model_dump(mode="json"), "retained_result_ids": [],
+                },
+            )
+            stage["outputs"] = {"decision": result.reason, "report_document_ids": result.report_document_ids,
+                                "source_turn_ids": result.source_turn_ids, **generation}
+            return result
+
     def __call__(self, prepared, turn, trace, control):
-        from finrag.agent.runner import execute, finish
+        from finrag.agent.runner import finish
 
         if prepared.plan is None and prepared.planning_context is None:
             raise ValueError("trusted_prepared_plan_required")
@@ -390,6 +759,161 @@ class ExistingTurnExecutor:
             as_of=str(prepared.request.as_of),
         )
         trace.data["config"] = self.config.model_dump(mode="json")
+        if self.history_recovery:
+            trace.data["conversation_memory_policy"] = self.history_recovery.mode
+        cutoff = prepared.cutoff
+        if self.baseline_selection and not (cutoff and cutoff.needs_clarification):
+            request = prepared.request.model_copy(update={"as_of": cutoff.effective}) if cutoff else prepared.request
+            if written := self.baseline_selection.write(request, turn, self.store, trace):
+                result, evidence = written
+                trace.data["inputs"]["as_of"] = str(request.as_of)
+                if cutoff:
+                    trace.data["conversation_cutoff"] = cutoff.trace()
+                trace.data.update(status=str(result.outcome), runtime_evidence=evidence)
+                if result.outcome == "clarification_required":
+                    result = result.model_copy(update={
+                        "pending": PendingClarification(
+                            id=f"clarify-{turn.id}"[:64], originating_turn_id=turn.id,
+                            scope_revision=turn.sequence, unresolved_fields=["comparison"],
+                            question=result.answer,
+                        ),
+                        "pending_action": "replace",
+                    })
+                elif result.resolved_intent:
+                    trace.data["conversation_resolution"] = {
+                        "intent": result.resolved_intent.model_dump(mode="json"),
+                        "retained_result_ids": [],
+                    }
+                finish(trace, control, {"outcome": result.outcome}, [])
+                return result
+        if (
+            (cutoff and (cutoff.needs_clarification or cutoff.effective != cutoff.original))
+            or (self.history_recovery and self.history_recovery.applies(prepared.request.question))
+            or (self.baseline_selection and self.baseline_selection.applies(
+                prepared.request, prepared.planning_context
+            ))
+        ):
+            return self._execute_graph(prepared, turn, trace, control)
+        if self.config.presentation_reuse and prepared.table_request is not None:
+            result = transform(
+                prepared, prepared.presentation_prior, prepared.table_request,
+                self.store, self.model, trace, control,
+            )
+            trace.data["status"] = "generated" if result.outcome == "answered" else str(result.outcome)
+            trace.data["presentation_route"] = {
+                "route": result.route, "reason": result.reason, "source_turn_ids": result.source_turn_ids,
+            }
+            if result.resolved_intent:
+                trace.data["conversation_resolution"] = {
+                    "intent": result.resolved_intent.model_dump(mode="json"),
+                    "retained_result_ids": [],
+                }
+            if result.outcome == "answered":
+                trace.data["generation"] = {"answer": result.answer, "prompt_version": "presentation-v1"}
+            else:
+                trace.data["metadata_response"] = {"answer": result.answer}
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.presentation_reuse and self.config.group_scope_planning
+            and (
+                prepared.comparison_reuse
+                or (self.config.verified_temporary_group_reuse and prepared.presentation_prior is not None
+                    and temporary_group_request(prepared.request.question))
+            )
+            and (result := self._reuse_comparison(prepared, trace, control))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if self.config.presentation_reuse and prepared.period_lookup and (result := self._answer_period_end(prepared, trace, control)):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.presentation_reuse and self.config.verified_market_share_boundary
+            and prepared.presentation_prior is not None and proposed_denominator(prepared.request.question)
+            and (result := self._answer_market_share(prepared, trace, control))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.presentation_reuse and self.config.verified_pinned_business_table
+            and prepared.presentation_prior is not None and pinned_table_question(prepared.request.question)
+            and (result := self._reuse_pinned_business_table(prepared, trace, control))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.presentation_reuse and self.config.verified_consolidated_followup
+            and prepared.presentation_prior is not None and statement_request(prepared.request.question)
+            and (result := self._answer_consolidated_statement(prepared, trace, control))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.presentation_reuse and self.config.segment_routing
+            and self.config.verified_published_segment and segment_question(prepared.request.question)
+            and (result := self._answer_source_bound(prepared, trace, control, "published_segment", follow_segment))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.presentation_reuse and self.config.segment_routing
+            and self.config.verified_segment_attribution and prepared.presentation_prior is not None
+            and attribution_question(prepared.request.question)
+            and (result := self._answer_source_bound(
+                prepared, trace, control, "segment_margin_attribution", follow_attribution,
+            ))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.verified_customer_disclosure and prepared.customer_disclosure
+            and (result := self._answer_source_bound(
+                prepared, trace, control, "customer_disclosure", customer_end_use,
+            ))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.presentation_reuse and self.config.verified_inventory_days
+            and prepared.presentation_prior is not None and quarter_question(prepared.request.question)
+            and (result := self._answer_source_bound(
+                prepared, trace, control, "inventory_quarter_boundary", inventory_quarter_boundary,
+            ))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.verified_cash_flow_basis and prepared.cash_flow_basis
+            and (result := self._answer_source_bound(
+                prepared, trace, control, "cash_flow_basis", cash_flow_followup,
+            ))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            self.config.presentation_reuse
+            and (result := self._reuse_financial_evidence(prepared, trace, control))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        return self._execute_graph(prepared, turn, trace, control)
+
+    def _execute_graph(self, prepared, turn, trace, control):
+        from finrag.agent.runner import execute, finish
+
         data, final, transitions = execute(
             prepared.request,
             self.config,
@@ -401,6 +925,9 @@ class ExistingTurnExecutor:
             control=control,
             prepared_plan=prepared.plan,
             conversation_planning=prepared.planning_context,
+            disclosure_cutoff=prepared.cutoff,
+            conversation_history=self.history_recovery,
+            conversation_baselines=self.baseline_selection,
             finalize=False,
         )
         finish(trace, control, final, transitions)
@@ -417,18 +944,21 @@ class ExistingTurnExecutor:
         pending = None
         if prepared.planning_context is not None and outcome == "clarification_required":
             answer = "\n".join(research["clarification_questions"])
+            choices = data.get("baseline_clarification") or {}
             pending = PendingClarification(
                 id=f"clarify-{turn.id}"[:64],
                 originating_turn_id=turn.id,
                 scope_revision=turn.sequence,
                 unresolved_fields=[
                     "comparison"
-                    if prepared.planning_context.comparison_status == "missing"
+                    if choices or prepared.planning_context.comparison_status == "missing"
                     else "as_of"
                     if (data.get("conversation_cutoff") or {}).get("needs_clarification")
                     else "scope"
                 ],
                 question=answer,
+                options=list(choices),
+                baseline_options=choices,
             )
         if (
             prepared.planning_context is not None
@@ -440,6 +970,20 @@ class ExistingTurnExecutor:
             "clarify": "clarify",
             "insufficient_evidence": "unsupported",
         }.get(research.get("action"), "not_resolved")
+        metadata = data.get("metadata_response") or {}
+        if metadata.get("source") == "verified_saved_annual_difference":
+            route = "reuse_evidence"
+        presentation = None
+        if self.config.presentation_reuse and outcome == "answered":
+            from psycopg import Error
+
+            with trace.stage("presentation_capture", {"citation_count": len(data.get("runtime_evidence", []))}) as stage:
+                try:
+                    presentation = capture_presentation(data, self.store)
+                except Error:
+                    stage["outputs"] = {"captured": False, "reason": "source_metadata_unavailable"}
+                else:
+                    stage["outputs"] = {"captured": presentation is not None}
         return TurnResult(
             outcome=outcome,
             billing_unknown=bool(control.held.keys() - {control.headroom_id}),
@@ -456,7 +1000,9 @@ class ExistingTurnExecutor:
             route=route,
             reason=prepared.resolution.reason,
             search_queries=[r["query"] for r in data.get("search_records", []) if "query" in r],
+            presentation=presentation,
             config_id=digest(self.config.model_dump_json()),
-            prompt_id=PRECISION_ANSWER_VERSION if self.config.calculation_tool else ANSWER_VERSION,
+            prompt_id=(data.get("generation") or {}).get("prompt_version")
+            or (PRECISION_ANSWER_VERSION if self.config.calculation_tool else ANSWER_VERSION),
             error_code=(data.get("error") or {}).get("code"),
         )

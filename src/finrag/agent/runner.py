@@ -29,10 +29,17 @@ def execute(
     control=None,
     prepared_plan=None,
     conversation_planning=None,
+    disclosure_cutoff=None,
+    conversation_history=None,
+    conversation_baselines=None,
     finalize=True,
 ):
     if config.engine == "sequential":
-        if conversation_planning is not None or prepared_plan is not None or not finalize:
+        if (
+            conversation_planning is not None or prepared_plan is not None
+            or disclosure_cutoff is not None or conversation_history is not None
+            or conversation_baselines is not None or not finalize
+        ):
             raise ValueError("conversation_handoff_requires_graph_engine")
         from finrag.agent.reference import execute as sequential
 
@@ -52,13 +59,16 @@ def execute(
     from finrag.agent.graph import build_graph, error_outcome
     from finrag.serving.resources import safe_failure
 
-    cutoff = None
+    cutoff = disclosure_cutoff
     if conversation_planning is not None:
         from finrag.agent.conversation_cutoff import resolve_cutoff
 
-        cutoff = resolve_cutoff(
+        cutoff = cutoff or resolve_cutoff(
             request.question, request.as_of, locked=conversation_planning.cutoff_locked
         )
+    if cutoff is not None:
+        if cutoff.original != request.as_of:
+            raise ValueError("disclosure_cutoff_input_mismatch")
         if cutoff.effective != request.as_of:
             confirmed = request.confirmed_context
             if confirmed and confirmed.get("as_of"):
@@ -87,6 +97,8 @@ def execute(
     ctx.prepared_plan = prepared_plan
     ctx.conversation_planning = conversation_planning
     ctx.conversation_cutoff = cutoff
+    ctx.conversation_history = conversation_history
+    ctx.conversation_baselines = conversation_baselines
     if cutoff is not None:
         data["conversation_cutoff"] = cutoff.trace()
         data["inputs"].update(

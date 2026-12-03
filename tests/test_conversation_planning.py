@@ -281,7 +281,8 @@ def test_issuer_alias_needs_its_own_eligible_history_source(
             )
 
 
-def test_research_graph_uses_one_planning_call_for_intent_and_tasks(monkeypatch, tmp_path):
+@pytest.mark.parametrize("focus", [False, True])
+def test_research_graph_uses_one_planning_call_for_intent_and_tasks(monkeypatch, tmp_path, focus):
     _, store, answer_model = setup_receipts(monkeypatch, tmp_path)
     monkeypatch.setattr(nodes, "plan_request", plan_request)
     previous = turn(
@@ -311,6 +312,7 @@ def test_research_graph_uses_one_planning_call_for_intent_and_tasks(monkeypatch,
             if kwargs["purpose"] == "query_planning":
                 self.messages.append(messages)
                 payload = json.loads(messages[1]["content"])
+                assert ("找表、获取比较基数" in messages[0]["content"]) is focus
                 assert payload["request"]["question"] == text
                 assert payload["conversation"]["comparison"] is None
                 assert all("ANCHOR" not in msg["content"] for msg in messages)
@@ -320,11 +322,16 @@ def test_research_graph_uses_one_planning_call_for_intent_and_tasks(monkeypatch,
 
     model = Model()
     trace = execute(
-        p.request, ServingConfig(), store, model, None, conversation_planning=p.planning_context
+        p.request, ServingConfig(conversation_focus=focus), store, model, None,
+        conversation_planning=p.planning_context,
     )
     assert trace["agent"]["outcome"] == "answered"
     assert trace["conversation_resolution"]["intent"]["unit"] == "USD million"
     assert len(model.messages) == 2  # one plan and one answer
+    generation = trace["generation"]
+    assert generation["answer"].startswith("### n1") is not focus
+    assert generation["prompt_version"].endswith("-conclusion-first") is focus
+    assert ("先给本轮结论" in model.messages[1][0]["content"]) is focus
     assert json.loads(model.messages[1][1]["content"])["resolved_intent"]["metric"] is None
 
 

@@ -32,6 +32,19 @@ TRACE_STAGES = (
     "rerank",
     "context_build",
     "generation",
+    "presentation_reuse",
+    "segment_margin_reuse",
+    "consolidated_statement_reuse",
+    "restated_comparison_reuse",
+    "filing_period_metadata",
+    "market_share_boundary",
+    "pinned_business_table",
+    "consolidated_statement_followup",
+    "published_segment",
+    "segment_margin_attribution",
+    "customer_disclosure",
+    "inventory_quarter_boundary",
+    "cash_flow_basis",
 )
 LABEL_FIELDS = {
     "CTRL-missing-baseline": (

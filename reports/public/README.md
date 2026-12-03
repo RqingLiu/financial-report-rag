@@ -3,7 +3,7 @@
 - [41-case end-to-end baseline](baseline41.json): 2026-11-11 run and 2026-11-12 provisional offline review; all failures included, per-case status/score counts and source hashes. [Results and conditions](../../README.md#evaluation-results). No raw answers/traces published.
 
 - [Initial project guide release](project_guide_validation.json): historical 101-test validation, frozen dataset checks and publication boundaries.
-- [49-turn initial baseline](conversation49-baseline.json) and [49-turn scoped planner rerun](conversation49-v5.json): same development cohort plus two clarification controls. Each receipt includes per-turn verdicts, rationale, exact source-span coverage, usage and trace hashes. [Paired report and failure analysis](../../docs/conversation-results.zh-CN.md).
+- [49-turn frozen candidate live rerun](conversation49-candidate-live.json), [prior scoped planner rerun](conversation49-v5.json), and [initial baseline](conversation49-baseline.json) use the same development cohort and two clarification controls. The latest receipt includes per-turn rubric scores and rationales, numeric checks, exact source-span coverage, cache usage, provider costs, and trace hashes. [Stage and per-turn analysis](../../docs/conversation-results.zh-CN.md).
 - [Conversation foundation](conversation_foundation.json): offline replay and fault tests. [Experiment design and historical results](../../docs/conversation-baseline.zh-CN.md).
 - [Experiment evidence](experiments/README.md): source-hashed historical aggregates and per-question results;27 v2 arms recomputed without credentials.
 

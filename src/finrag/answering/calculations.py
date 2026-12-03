@@ -8,10 +8,26 @@ from decimal import Decimal, DecimalException, localcontext
 from pydantic import Field, ValidationError
 
 from finrag.agent.planner import Contract, PlanRejected
-from finrag.answering.generation import ANSWER_PROMPT, answer_messages
 from finrag.ingestion.chunk import token_count
 
-CALCULATION_VERSION = "evidence-decimal-v2-compact-signed"
+CALCULATION_VERSION = "evidence-decimal-v3-full-token"
+SOURCE_NUMBERS = re.compile(
+    r"\(\s*\$?\s*\d[\d,]*(?:\.\d+)?\s*\)|(?:[-−+]\s*\$?\s*)?\d[\d,]*(?:\.\d+)?"
+)
+
+INLINE_CALCULATION_GUIDANCE = """
+涉及计算时，在同一次 JSON 中加顶层 worksheet：
+{"values":[{"id":"v1","value":"120","citation":"E1","quote":"完整的原文数字或含该数字的短行",
+"unit":"USD_million","label":"公司、实际财年、指标、口径"}],
+"calculations":[{"id":"c1","expression":"v1-v2","unit":"USD_million","label":"要回答的结果"}]}。
+不需要计算时可省略 worksheet，或使两个列表为空。输入必须保留来源里的正负号、指标和期间。引用数字应为完整数字单元，不能截取。
+表达式仅支持四则运算、括号、输入或较早结果的 ID，以及常数 0、1、2、100。比率转为百分数时乘以 100。
+计算所得数值只写 [[calc:c1:2]]，不在其旁边重写数字。最后一位是要显示的小数位数（0–6），按用户精度要求舍入，未指定时用足以核对结果的精度。同一结果重复引用时使用同一个 ID。
+直接披露的原文数字可以原样引用。正文解释使用的原始输入、公式和财务口径，保留相应 [E编号]。
+跨期会计影响先计算每期净额，包括当期费用和低成本销售影响，再计算变化。单期影响、跨期变动与未分解的残差是不同的结论。
+财年天数、指标或单位不确定时说明证据局限。避免在正文另写未经核验的计算结果。
+"""
+
 CALCULATION_PROMPT = """Prepare arithmetic for the original question using ONLY supplied evidence.
 Do not answer the question or use outside knowledge. Identify the requested comparisons, periods,
 ratios and accounting adjustments that can actually be computed. Prefer exact statement values,
@@ -68,7 +84,7 @@ class Worksheet(Contract):
 
 
 def numeric(text):
-    text = text.strip().replace(",", "").replace("−", "-").replace(" ", "")
+    text = text.strip().replace(",", "").replace("−", "-").replace(" ", "").replace("$", "")
     if text.startswith("(") and text.endswith(")"):
         text = "-" + text[1:-1]
     value = Decimal(text)
@@ -114,21 +130,24 @@ def evaluate(expression, values):
 
 
 def execute_worksheet(worksheet, evidence):
-    sources = {e["citation"]: e["text"] for e in evidence}
+    sources = {e["citation"]: re.sub(r"[\s|]+", " ", e["text"]).strip() for e in evidence}
     values, citations, accepted, results, rejected = {}, {}, [], [], []
     ids = [v.id for v in worksheet.values] + [c.id for c in worksheet.calculations]
     if len(set(ids)) != len(ids):
         raise ValueError("duplicate_worksheet_id")
     for item in worksheet.values:
         try:
-            norm = lambda s: re.sub(r"[\s|]+", " ", s).strip()
-            if norm(item.quote) not in norm(sources[item.citation]):
+            source = sources[item.citation]
+            quote = re.sub(r"[\s|]+", " ", item.quote).strip()
+            occurrences = list(re.finditer(re.escape(quote), source)) if quote else []
+            if not occurrences:
                 raise ValueError("source_quote_not_found")
             value = numeric(item.value)
-            literals = re.findall(
-                r"\(\s*\d[\d,]*(?:\.\d+)?\s*\)|[-−+]?\d[\d,]*(?:\.\d+)?", item.quote
-            )
-            if value not in [numeric(s) for s in literals]:
+            if not any(
+                any(q.start() <= token.start() and token.end() <= q.end() for q in occurrences)
+                and numeric(token.group()) == value
+                for token in SOURCE_NUMBERS.finditer(source)
+            ):
                 raise ValueError("operand_value_not_in_quote")
             values[item.id], citations[item.id] = value, {item.citation}
             accepted.append(item.model_dump())
@@ -165,8 +184,12 @@ def execute_worksheet(worksheet, evidence):
     }
 
 
-def prepare_calculations(data, llm, *, full_prompt_tokens=24000, answer_prompt=ANSWER_PROMPT):
-    messages = answer_messages(data, system_prompt=CALCULATION_PROMPT)
+def prepare_calculations(data, llm, *, full_prompt_tokens=24000, answer_prompt=None, compact_payload=False):
+    from finrag.answering.generation import ANSWER_PROMPT, answer_messages
+
+    if answer_prompt is None:
+        answer_prompt = ANSWER_PROMPT
+    messages = answer_messages(data, system_prompt=CALCULATION_PROMPT, compact_payload=compact_payload)
     if token_count(json.dumps(messages, ensure_ascii=False)) > full_prompt_tokens:
         raise PlanRejected("calculation_prompt_limit")
     response = llm.generate(
@@ -186,7 +209,7 @@ def prepare_calculations(data, llm, *, full_prompt_tokens=24000, answer_prompt=A
             "rejected": [{"error": type(exc).__name__}],
             "verification": "worksheet rejected; no verified arithmetic",
         }
-    # Preserve the complete audit artifact; pass only bounded results to answer generation.
+    # Keep the result-admission envelope stable across projected and legacy payloads.
     compact = {k: result[k] for k in ("results", "verification")}
     while (
         compact["results"]

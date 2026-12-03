@@ -4,7 +4,7 @@ import json
 import re
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_serializer
 
 from finrag.agent.comparison_memory import (
     has_restatement_candidate,
@@ -31,6 +31,15 @@ from finrag.agent.state import (
 )
 
 VERSION = "conversation-plan-v5-scope"
+FOCUSED_VERSION = "conversation-plan-v6-current-request"
+FOCUS_GUIDANCE = """
+优先核对本轮原话到底要求交付什么。need 只对应本轮要求的交付项，包括原话明确要求沿用、对照或重算的结果。
+近期任务仅用于解释指代和范围。已经回答的内容只在当前结论依赖它时取证，不主动重复前轮问题。
+找表、获取比较基数及核对定义属于取证前提，放进服务于当前 need 的 task，不另写成面向用户的 need。
+单问金额、变化方向、能否判断时，不扩展为背景、原因或其他指标。答复所需的原文口径、边界和必需子问题仍要保留。
+明确的多对象对照保留所有请求对象。分清用户指代的业务、客户或产品与要检索的报告主体。
+各 need 用最小且足以覆盖原问的目标描述，按用户最想知道的结论排序。
+"""
 # Anchor vocabulary describes references to an agreement. A generic comparison or a
 # prior-period query alone does not activate a saved baseline.
 PAST = r"(?:早先|先前|之前|此前|前面|一开始|刚才|原先|事先|原来|已确认|约定|定过|saved|agreed|prior|earlier|original|previously)"
@@ -115,6 +124,18 @@ class ConversationPlanningContext(Contract):
     comparison_status: Literal["inactive", "available", "missing"] = "inactive"
     comparison: SavedComparison | None = None
     eligible_results: list[RetainedResult] = Field(default_factory=list, max_length=12)
+    archived_user: PriorUserTurn | None = None
+    required_history_turn_id: str | None = None
+    history_ticker: str | None = None
+    comparison_origin: PriorUserTurn | None = None
+    comparison_fact_years: list[int] | None = None
+
+    @model_serializer(mode="wrap")
+    def omit_inactive_history(self, serialize):
+        return {k: v for k, v in serialize(self).items() if v is not None or k not in {
+            "archived_user", "required_history_turn_id", "history_ticker",
+            "comparison_origin", "comparison_fact_years",
+        }}
 
 
 class ConversationPlan(Contract):
@@ -124,7 +145,10 @@ class ConversationPlan(Contract):
 
 
 def observed_report_ids(trace):
-    if document_id := (trace.get("metadata_response") or {}).get("document_id"):
+    metadata = trace.get("metadata_response") or {}
+    if report_ids := metadata.get("report_document_ids"):
+        return list(dict.fromkeys(report_ids))[:256]
+    if document_id := metadata.get("document_id"):
         return [document_id]
     return list(
         dict.fromkeys(
@@ -150,12 +174,19 @@ def build_planning_context(conversation, turn, history, *, eligible_results=()):
             recent.append(previous)
             if len(recent) == 2 or previous.input.interaction == "topic_switch":
                 break
+    # A reformatted answer copies an earlier intent and may cite only a subset of
+    # its reports. Keep the user turn visible without treating either as new research.
+    research_turns = [
+        record for record in recent
+        if record.result and not (
+            record.result.route == "transform" and record.result.presentation is not None
+        )
+    ]
     latest_focus = next(
         (
             record
-            for record in recent
-            if record.result
-            and record.result.outcome in {Outcome.ANSWERED, Outcome.PARTIAL}
+            for record in research_turns
+            if record.result.outcome in {Outcome.ANSWERED, Outcome.PARTIAL}
             and record.result.resolved_intent is not None
             and record.result.answer.strip()
             and not record.result.error_code
@@ -165,8 +196,8 @@ def build_planning_context(conversation, turn, history, *, eligible_results=()):
     latest_reports = next(
         (
             item.result.report_document_ids
-            for item in recent
-            if item.result and not item.result.error_code and item.result.report_document_ids
+            for item in research_turns
+            if not item.result.error_code and item.result.report_document_ids
         ),
         [],
     )
@@ -208,6 +239,10 @@ def build_planning_context(conversation, turn, history, *, eligible_results=()):
 
 def history_sources(context):
     sources = {turn.turn_id: [turn.question] for turn in context.recent_users}
+    if context.archived_user:
+        sources[context.archived_user.turn_id] = [context.archived_user.question]
+    if context.comparison_origin:
+        sources[context.comparison_origin.turn_id] = [context.comparison_origin.question]
     if context.latest_focus is not None and context.latest_focus_turn_id in sources:
         sources[context.latest_focus_turn_id].append(context.latest_focus.model_dump_json())
     return sources
@@ -234,18 +269,23 @@ def reconcile_provenance(result, request, context, catalog):
         and len(focus.tickers) == 1
         and selected == set(focus.tickers) == set(intent.tickers)
         and not catalog.mentions(current_text)
+        and not catalog.business_mentions(current_text, request.as_of)
         and not any(confirmed.get(k) for k in ("ticker", "companies", "report_document_id"))
         and not selected.intersection(confirmed.get("excluded_tickers", []))
     ):
         company = research.companies[0]
         mention = company.source_mention
-        is_alias = catalog.mentions(mention) == selected
-        if not is_alias or not any(
+        is_bound = catalog.mentions(mention) == selected or any(
+            catalog.business_mentions(text, request.as_of).get(mention) == company.ticker
+            for tid in set(selected_ids) | {focus_id}
+            for text in sources[tid]
+        )
+        if not is_bound or not any(
             mention in text for tid in selected_ids for text in sources[tid]
         ):
             if focus_id not in selected_ids:
                 selected_ids.append(focus_id)
-            if not is_alias or not any(mention in text for text in sources[focus_id]):
+            if not is_bound or not any(mention in text for text in sources[focus_id]):
                 company = company.model_copy(update={"source_mention": company.ticker})
             research = research.model_copy(update={"companies": [company]})
             intent = intent.model_copy(update={"history_source_turn_ids": selected_ids})
@@ -348,7 +388,55 @@ def early_conversation_decision(request, context, cutoff, catalog):
     }
 
 
-def plan_conversation_request(request, context, catalog, config, llm, cache_dir):
+def plan_conversation_request(
+    request, context, catalog, config, llm, cache_dir, *, focus=False, group_scope=False,
+):
+    if group_scope and not context.required_history_turn_id:
+        from finrag.agent.group_scope import propose_group_plan
+
+        if binding := propose_group_plan(request, context, catalog):
+            plan = ConversationPlan(intent=binding.intent, research=binding.plan, retained_result_ids=[])
+            try:
+                validate_conversation_plan(plan, request, context, catalog, config)
+            except PlanRejected:
+                # Typed cutoff and explicit scope remain authoritative.
+                pass
+            else:
+                return plan, {
+                    "source": "named_business_group", "model_called": False,
+                    "group_members": list(binding.parts), "operation": binding.operation,
+                }
+    from finrag.agent.segment_followup import propose_segment_margin
+
+    if not context.required_history_turn_id and (margin := propose_segment_margin(request, context, catalog)):
+        intent, research, name = margin
+        plan = ConversationPlan(intent=intent, research=research, retained_result_ids=[])
+        try:
+            validate_conversation_plan(plan, request, context, catalog, config)
+        except PlanRejected:
+            pass
+        else:
+            return plan, {
+                "source": "segment_margin_followup", "model_called": False,
+                "business_reference": name,
+            }
+    version = FOCUSED_VERSION if focus else VERSION
+    prompt = CONVERSATION_PROMPT + FOCUS_GUIDANCE if focus else CONVERSATION_PROMPT
+    if context.required_history_turn_id:
+        version += "-verified-history-v1"
+        prompt += (
+            "\n当轮明确回指原定义。只能按 required_history_turn_id 对应的原话解释回指，"
+            "从 archived_user 或近期原话取得限定词，沿用该定义并在 history_source_turn_ids 标注回合 ID。"
+            "保留本轮公司、期间及截止日。旧原话只解释意图，金额仍从合规财报取证。"
+            "若原话不能确定口径则澄清。"
+        )
+    if context.comparison_origin:
+        version += "-baseline-selection-v1"
+        prompt += (
+            "\n本轮确认了挂起的比较基准。comparison_origin 是待完成的原始问题。"
+            "按原始问题的交付项与财年继续，并采用已确认比较条目。"
+            "从原始问题继承财年时，要在 history_source_turn_ids 引用其回合。"
+        )
     context = context.model_copy(
         update={"comparison": None} if context.comparison_status != "available" else {}
     )
@@ -415,11 +503,12 @@ def plan_conversation_request(request, context, catalog, config, llm, cache_dir)
             cache_dir,
             response_type=ConversationPlan,
             check=check,
-            version=VERSION,
-            prompt=CONVERSATION_PROMPT,
+            version=version,
+            prompt=prompt,
             conversation=context.model_dump(
                 mode="json",
-                exclude={"prior_report_ids", "cutoff_locked", "explicit_comparison_patch"},
+                exclude={"prior_report_ids": True, "cutoff_locked": True,
+                         "explicit_comparison_patch": True, "comparison": {"source_pin"}},
             ),
             repair_guidance=(
                 "核对历史来源和公司别名。可独立取证时保持已知公司、财年及范围，"
@@ -432,15 +521,21 @@ def plan_conversation_request(request, context, catalog, config, llm, cache_dir)
         )
     except PlanRejected as exc:
         if first_clarification is None:
-            raise
-        result, event = (
-            first_clarification,
-            {
-                "prompt_version": VERSION,
-                "clarification_review": "preserved_first_valid_clarification",
-                "reason": str(exc),
-            },
-        )
+            if not context.required_history_turn_id or str(exc) != "required_history_reference_lost":
+                raise
+            result = clarification_plan(
+                request, ["请确认要沿用的旧口径。"], "required_history_reference_lost",
+            )
+            event = {"prompt_version": version, "reason": str(exc)}
+        else:
+            result, event = (
+                first_clarification,
+                {
+                    "prompt_version": version,
+                    "clarification_review": "preserved_first_valid_clarification",
+                    "reason": str(exc),
+                },
+            )
     if first_clarification is not None and "clarification_review" not in event:
         event["clarification_review"] = result.research.action
     if definition := validated_definition(result, request, context, catalog):
@@ -524,6 +619,16 @@ def validate_conversation_plan(result, request, context, catalog, config):
     if len(set(intent.tickers)) != len(intent.tickers):
         raise PlanRejected("duplicate_intent_company")
     if research.action == "retrieve":
+        if context.required_history_turn_id and (
+            context.required_history_turn_id not in intent.history_source_turn_ids
+            or context.history_ticker not in selected
+        ):
+            raise PlanRejected("required_history_reference_lost")
+        if context.comparison_origin and (
+            context.comparison_origin.turn_id not in intent.history_source_turn_ids
+            or not set(context.comparison_fact_years or []) <= set(intent.fact_years)
+        ):
+            raise PlanRejected("baseline_clarification_intent_lost")
         if selected != set(intent.tickers):
             raise PlanRejected("intent_company_not_covered")
         if not current_years <= set(intent.fact_years):

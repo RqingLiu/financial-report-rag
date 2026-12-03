@@ -15,6 +15,7 @@ from finrag.agent.policy import current_control
 from finrag.core.files import digest
 from finrag.core.models import Chunk, Filing, Hit
 from finrag.ingestion.chunk import config_id
+from finrag.ingestion.segments import extract_segment_labels
 from finrag.retrieval.lexical import query_terms, replace_second_variants, terms
 from finrag.serving.errors import ServingError
 
@@ -131,7 +132,16 @@ class LiveStore:
             ).format(self.table("documents"), self.table("publications")),
             (self.index_id,),
         ).fetchall()
-        return Catalog([Filing(**r["metadata"]) for r in rows], [r["company"] for r in rows])
+        segment_labels = None
+        if self.config.segment_routing:
+            segment_labels = {
+                r["metadata"]["id"]: r["company"].get("segment_labels", {}) for r in rows
+            }
+        return Catalog(
+            [Filing(**r["metadata"]) for r in rows],
+            [r["company"] for r in rows],
+            segment_labels=segment_labels,
+        )
 
     def block_payloads(self, ids):
         return self.connection.execute(
@@ -140,6 +150,110 @@ class LiveStore:
             ),
             (ids,),
         ).fetchall()
+
+    def restatement_notes(self, document_id):
+        return self.connection.execute(
+            sql.SQL(
+                "SELECT payload - 'structured' AS payload FROM {} "
+                "WHERE document_id=%s AND payload->>'kind'='text' AND "
+                "lower(payload->>'text') LIKE ANY(%s) ORDER BY (payload->>'ordinal')::int LIMIT 32"
+            ).format(self.table("blocks")),
+            (document_id, ["%retrospectively adjust%", "%prior period%restated%", "%prior period%recast%"]),
+        ).fetchall()
+
+    def _bounded_source_rows(self, statement, parameters, limit):
+        control = current_control()
+        if control:
+            control.before_sql()
+        timeout = control.sql_timeout_ms(self.config.sql_timeout_ms) if control else self.config.sql_timeout_ms
+        with self.connection.transaction():
+            self.connection.execute("SELECT set_config('statement_timeout',%s,true)", (str(timeout),))
+            rows = self.connection.execute(statement, (*parameters, limit)).fetchall()
+        if control:
+            control.check()
+        return rows if len(rows) < limit else []
+
+    def source_statement_blocks(self, document_id, titles):
+        """Read only the titled statement windows in one published document."""
+        return self._bounded_source_rows(
+            sql.SQL(
+                    "WITH title_blocks AS (SELECT (payload->>'ordinal')::int AS ordinal FROM {} "
+                    "WHERE document_id=%s AND payload->>'kind' IN ('text','heading') "
+                    "AND payload->>'section' IN ('Item 8','Item 15','Cover') "
+                    "AND lower(btrim(payload->>'text'))=ANY(%s)) "
+                    "SELECT payload - 'structured' AS payload FROM {} WHERE document_id=%s "
+                    "AND EXISTS (SELECT 1 FROM title_blocks t WHERE "
+                    "(payload->>'ordinal')::int BETWEEN t.ordinal AND t.ordinal+2) "
+                    "ORDER BY (payload->>'ordinal')::int LIMIT %s"
+            ).format(self.table("blocks"), self.table("blocks")),
+            (document_id, list(titles), document_id), 20,
+        )
+
+    def source_amendment_notes(self, document_id):
+        """Read only the cover text belonging to the amendment's explanatory note."""
+        return self._bounded_source_rows(
+            sql.SQL(
+                "WITH note AS (SELECT (payload->>'ordinal')::int AS ordinal FROM {} "
+                "WHERE document_id=%s AND payload->>'section'='Cover' "
+                "AND lower(btrim(payload->>'text'))='explanatory note') "
+                "SELECT payload - 'structured' AS payload FROM {} WHERE document_id=%s "
+                "AND payload->>'section'='Cover' AND payload->>'kind' IN ('text','heading') "
+                "AND EXISTS (SELECT 1 FROM note n WHERE (payload->>'ordinal')::int "
+                "BETWEEN n.ordinal AND n.ordinal+2) ORDER BY (payload->>'ordinal')::int LIMIT %s"
+            ).format(self.table("blocks"), self.table("blocks")),
+            (document_id, document_id), 6,
+        )
+
+    def source_segment_blocks(self, document_id, label):
+        """Return complete annual table candidates and their preceding source notes."""
+        return self._bounded_source_rows(
+            sql.SQL(
+                "WITH candidate AS (SELECT (payload->>'ordinal')::int AS ordinal FROM {} "
+                "WHERE document_id=%s AND payload->>'kind'='table' "
+                "AND position(lower(%s) in lower(payload->>'text'))>0 "
+                "AND lower(payload->>'text') LIKE '%%year ended%%') "
+                "SELECT payload - 'structured' AS payload FROM {} WHERE document_id=%s "
+                "AND EXISTS (SELECT 1 FROM candidate t WHERE (payload->>'ordinal')::int "
+                "BETWEEN t.ordinal-2 AND t.ordinal) ORDER BY (payload->>'ordinal')::int LIMIT %s"
+            ).format(self.table("blocks"), self.table("blocks")),
+            (document_id, label, document_id), 32,
+        )
+
+    def source_segment_narratives(self, document_id, label):
+        """Look up narratives anchored to a known segment in one filing."""
+        return self._bounded_source_rows(
+            sql.SQL(
+                "SELECT payload - 'structured' AS payload FROM {} WHERE document_id=%s "
+                "AND payload->>'kind'='text' AND payload->>'section' IN ('Item 7','Item 8') "
+                "AND starts_with(lower(ltrim(payload->>'text',' •')),lower(%s) || ' ') "
+                "ORDER BY (payload->>'ordinal')::int LIMIT %s"
+            ).format(self.table("blocks")),
+            (document_id, label), 24,
+        )
+
+    def source_customer_disclosures(self, document_id):
+        """Return concentration text and adjacent captioned tables in one filing."""
+        return self._bounded_source_rows(
+            sql.SQL(
+                "WITH selected AS (SELECT id,(payload->>'ordinal')::int AS ordinal,"
+                "lower(ltrim(payload->>'text',' •')) AS body FROM {} WHERE document_id=%s "
+                "AND payload->>'kind'='text' AND payload->>'section' IN ('Item 7','Item 8','Item 15') "
+                "AND lower(ltrim(payload->>'text',' •')) LIKE ANY(%s)) "
+                "SELECT payload - 'structured' AS payload FROM {} WHERE document_id=%s "
+                "AND (id IN (SELECT id FROM selected) OR "
+                "(payload->>'kind'='table' AND EXISTS (SELECT 1 FROM selected s WHERE "
+                "(payload->>'ordinal')::int=s.ordinal+1 AND position('following table' in s.body)>0))) "
+                "ORDER BY (payload->>'ordinal')::int LIMIT %s"
+            ).format(self.table("blocks"), self.table("blocks")),
+            (
+                document_id,
+                ["we refer to customers who purchase%", "direct customers%", "indirect customers%",
+                 "for fiscal year%, sales to% direct customer%", "in fiscal year%, sales to% direct customer%",
+                 "sales to direct customers%of total revenue%following table%"],
+                document_id,
+            ),
+            32,
+        )
 
     def publication(self, document_id):
         return self.connection.execute(
@@ -188,7 +302,32 @@ class LiveStore:
                 )
         return {"ticker": ticker, "documents": len(rows)}
 
-    def publish(self, filing, blocks, chunks, vectors, company=None):
+    def refresh_segment_labels(self, document_id, raw):
+        """Backfill only metadata, from the exact bytes of an already published filing."""
+        if not raw or len(raw) > self.config.max_raw_bytes:
+            raise ServingError("raw_file_size_limit")
+        with self.connection.transaction():
+            row = self.connection.execute(
+                sql.SQL(
+                    "SELECT d.metadata,d.company FROM {} d JOIN {} p ON p.document_id=d.id "
+                    "WHERE d.id=%s AND p.index_id=%s FOR UPDATE OF d"
+                ).format(self.table("documents"), self.table("publications")),
+                (document_id, self.index_id),
+            ).fetchone()
+            if row is None:
+                raise ServingError("segment_source_not_published")
+            if row["metadata"].get("sha256") != digest(raw):
+                raise ServingError("raw_checksum_mismatch")
+            company = row["company"]
+            labels = extract_segment_labels(raw, company)
+            if company.get("segment_labels") != labels:
+                self.connection.execute(
+                    sql.SQL("UPDATE {} SET company=%s WHERE id=%s").format(self.table("documents")),
+                    (Jsonb({**company, "segment_labels": labels}), document_id),
+                )
+        return {"document_id": document_id, "segment_labels": labels}
+
+    def publish(self, filing, blocks, chunks, vectors, company=None, *, segment_labels=None):
         if not chunks or len(chunks) != len(vectors):
             raise ServingError("incomplete_document_vectors")
         if any(c.document_id != filing.id or c.index_id != self.index_id for c in chunks):
@@ -228,12 +367,11 @@ class LiveStore:
                 ensure_ascii=False,
             )
         )
-        company = company or {
-            "ticker": filing.ticker,
-            "cik": filing.cik,
-            "name": filing.ticker,
-            "aliases": [],
-        }
+        company = dict(
+            company
+            or {"ticker": filing.ticker, "cik": filing.cik, "name": filing.ticker, "aliases": []}
+        )
+        company["segment_labels"] = segment_labels or {}
         if company.get("ticker") != filing.ticker:
             raise ServingError("company_identity_mismatch")
         with self.connection.transaction():

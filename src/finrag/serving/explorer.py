@@ -70,7 +70,7 @@ def evidence_view(row):
 
 
 def generation_view(row):
-    return pick(row, "answer structured_answer structural_validation finish_reason")
+    return pick(row, "answer structured_answer structural_validation finish_reason model_called source")
 
 
 def model_input(inputs):
@@ -193,7 +193,7 @@ def stage_view(row):
     if name == "catalog_snapshot":
         visible = pick(outputs, "documents fingerprint catalog")
     elif name in ("query_plan", "evidence_regroup"):
-        visible = pick(outputs, "cached attempts")
+        visible = pick(outputs, "cached attempts source model_called group_members operation business_reference")
         if "validated_plan" in outputs:
             visible["validated_plan"] = business_fields(outputs["validated_plan"])
     elif name == "llm_call":
@@ -219,15 +219,18 @@ def stage_view(row):
         visible = pick(outputs, "raw_candidates retained provenance")
         visible["ranked_hits"] = [hit_view(h) for h in outputs.get("ranked_hits", [])]
     elif name == "rerank":
-        visible = pick(outputs, "scores")
+        visible = pick(outputs, "scores ungraded_candidates")
         event = outputs.get("event", [])
         events = event if isinstance(event, list) else [event]
-        visible["calls"] = [pick(e, "cached attempts method model costs_usd") for e in events]
+        visible["calls"] = [
+            pick(e, "cached attempts method model costs_usd protocol reason ungraded_candidate_ids")
+            for e in events
+        ]
     elif name == "context_build":
         visible = pick(
             outputs,
             "evidence_tokens evidence_token_cap full_prompt_proxy_tokens "
-            "full_prompt_cap selected_items decisions semantic_need_judgments_are",
+            "full_prompt_cap selected_items decisions semantic_need_judgments_are ungraded_candidates",
         )
         visible["evidence"] = [evidence_view(e) for e in outputs.get("evidence", [])]
     elif name == "generation":

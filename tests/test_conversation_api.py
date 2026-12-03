@@ -4,6 +4,7 @@ import json
 import os
 from contextlib import contextmanager
 from datetime import date
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -11,13 +12,28 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 from test_agent_graph import setup_receipts
 from test_conversation_planning import intent, receipt
+from test_conversation_presentation import previous_turn
+from test_planning import filing
 
 from finrag.agent.conversation_mock import SCENARIOS
+from finrag.agent.planner import Catalog
+from finrag.agent.policy import RunPolicy, current_control
 from finrag.agent.state import TurnInput, TurnResult
 from finrag.core.config import settings
+from finrag.core.files import digest
+from finrag.core.models import Block
+from finrag.evaluation import conversation_memory_run
+from finrag.evaluation.conversation_memory_acceptance import (
+    DATASET,
+    capture_observations,
+    observe_schedule,
+    runtime_inputs,
+)
+from finrag.evaluation.conversation_memory_run import run_pair
+from finrag.providers.llm import Budget
 from finrag.serving.api import create_app
 from finrag.serving.config import ServingConfig
-from finrag.serving.conversation_api import live_factory, offline_factory
+from finrag.serving.conversation_api import COOKIE, live_factory, offline_factory
 from finrag.serving.conversations import ConversationRepository
 
 pytestmark = pytest.mark.skipif(
@@ -84,6 +100,40 @@ def send(client, c, data):
     return result, events
 
 
+def test_live_presentation_uses_a_committed_source_and_emits_trace(fixture, monkeypatch, tmp_path):
+    _, repo, _, _ = fixture
+    cfg = ServingConfig(presentation_reuse=True)
+    _, prior, followup, store = previous_turn()
+
+    class Model:
+        def generate(self, _messages, **kwargs):
+            assert kwargs["purpose"] == "select_presentation_rows"
+            return {"answer": '{"rows":[1,2]}', "finish_reason": "stop"}
+
+    @contextmanager
+    def offline_resources(_config):
+        yield store, Model(), None, None
+
+    monkeypatch.setattr("finrag.serving.conversation_api.resources", offline_resources)
+    factory = live_factory(
+        settings().database_url.get_secret_value(), tmp_path / "presentation_traces", cfg, repo.schema
+    )
+    app = create_app(cfg, conversation_factory=factory, conversation_live=True)
+    with TestClient(app) as client:
+        conversation = create(client, cutoff="2026-03-01")
+        owner = digest(client.cookies[COOKIE])
+        seeded, token = repo.admit(conversation["id"], owner, prior.input)
+        repo.complete(conversation["id"], owner, seeded.id, token, prior.result)
+        conversation["revision"] = 1
+        result, _ = send(client, conversation, followup.input.model_dump(mode="json"))
+
+    assert result["turn"]["result"]["route"] == "transform"
+    assert result["turn"]["result"]["citation_map"]["E1"]["source_turn_id"] == seeded.id
+    assert "| Alpha was 100. | [E1] |" in result["turn"]["result"]["answer"]
+    names = [stage["name"] for stage in result["trace"]["stages"]]
+    assert "presentation_reuse" in names and "query_plan" not in names and "retrieve" not in names
+
+
 def test_live_service_reads_persisted_history_and_records_real_graph(
     fixture, monkeypatch, tmp_path
 ):
@@ -127,17 +177,21 @@ def test_live_service_reads_persisted_history_and_records_real_graph(
         assert client.get("/conversations/config").json()["paid_calls_enabled"]
         assert client.get("/single").status_code == 200
         c = create(client, cutoff="2026-10-11")
+        first = payload(c, {"message": "ACME FY2025 revenue", "kind": "research", "scope_patch": {}})
+        first["client_key"] = "EVAL.T01"
         a, _ = send(
             client,
             c,
-            payload(c, {"message": "ACME FY2025 revenue", "kind": "research", "scope_patch": {}}),
+            first,
         )
         assert a["turn"]["result"]["outcome"] == "answered"
         c = a["conversation"]
+        followup = payload(c, {"message": "And in dollars?", "kind": "research", "scope_patch": {}})
+        followup["client_key"] = "EVAL.T02"
         b, _ = send(
             client,
             c,
-            payload(c, {"message": "And in dollars?", "kind": "research", "scope_patch": {}}),
+            followup,
         )
         assert b["turn"]["result"]["outcome"] == "answered"
         assert seen == [[], [{"turn_id": a["turn"]["id"], "question": "ACME FY2025 revenue"}]]
@@ -149,6 +203,43 @@ def test_live_service_reads_persisted_history_and_records_real_graph(
         saved = client.get(f"/conversations/{c['id']}/turns/{b['turn']['id']}").json()
         assert saved["trace"]["generation"]["answer"] == trace["generation"]["answer"]
         assert len(seen) == 2
+        schedule = [{"dialogue_id": "EVAL", "turns": [
+            {"turn_id": first["client_key"], "message": first["raw_message"]},
+            {"turn_id": followup["client_key"], "message": followup["raw_message"]},
+        ]}]
+        observations = capture_observations(schedule, [a, saved])
+        assert observations[1]["source_turn_ids"] == ["EVAL.T01"]
+        assert observations[1]["as_of"] == "2026-10-11"
+        assert observations[1]["baseline_before"] == observations[0]["baseline_after"]
+        assert observations[1]["evidence"] == trace["runtime_evidence"]
+        assert observations[1]["usage"]["provider_calls"] == 0
+
+        # An input visible in the rolling window doesn't establish that it was used.
+        saved["turn"]["result"]["resolved_intent"]["history_source_turn_ids"].clear()
+        ignored = capture_observations(schedule, [a, saved])
+        assert a["turn"]["id"] in saved["turn"]["result"]["source_turn_ids"]
+        assert ignored[1]["source_turn_ids"] == []
+
+        saved["trace"]["inputs"]["turn_id"] = a["turn"]["id"]
+        with pytest.raises(ValueError, match="turn and trace identities differ"):
+            capture_observations(schedule, [a, saved])
+
+        c = b["conversation"]
+        historical, _ = send(client, c, payload(c, {
+            "message": "只查截至 2026-09-30 已经公开的材料，ACME FY2025 revenue",
+            "kind": "research", "scope_patch": {},
+        }))
+        assert historical["turn"]["result"]["disclosure_as_of"] == "2026-09-30"
+        c = historical["conversation"]
+        continuing, _ = send(client, c, payload(c, {
+            "message": "沿用上轮的披露截止日，ACME FY2025 revenue",
+            "kind": "research", "scope_patch": {},
+        }))
+        cutoff = continuing["trace"]["conversation_cutoff"]
+        assert cutoff["effective_as_of"] == "2026-09-30"
+        assert cutoff["source_turn_id"] == historical["turn"]["id"]
+        assert continuing["conversation"]["default_as_of"] == "2026-10-11"
+        assert continuing["conversation"]["scope"]["as_of"] is None
 
 
 def test_four_turns_recovery_evidence_reuse_incremental_and_read_only_replay(fixture):
@@ -198,6 +289,378 @@ def test_four_turns_recovery_evidence_reuse_incremental_and_read_only_replay(fix
         restored = second.get(f"/conversations/{c['id']}").json()
         assert restored["conversation"]["revision"] == 4 and len(restored["turns"]) == 4
         assert second.get(f"/conversations/{c['id']}/turns/{original}").json()["trace"]["stages"]
+
+
+@pytest.mark.parametrize(("mode", "fault", "outcome"), [
+    ("window", None, "clarification_required"),
+    ("summary", None, "answered"),
+    ("summary", "invented_quote", "clarification_required"),
+    ("summary", "unused_anchor", "clarification_required"),
+])
+def test_opt_in_history_reaches_cited_research_only_with_a_verified_anchor(
+    fixture, monkeypatch, tmp_path, mode, fault, outcome,
+):
+    _, repo, _, _ = fixture
+    _, store, answer_model = setup_receipts(monkeypatch, tmp_path)
+    cfg = ServingConfig()
+    calls = []
+    quote = "When we say ACME revenue, use the reported net amount."
+
+    class Model(answer_model):
+        def generate(self, messages, **kwargs):
+            purpose = kwargs["purpose"]
+            calls.append(purpose)
+            body = json.loads(messages[1]["content"])
+            if purpose == "conversation_history_route":
+                assert quote not in messages[1]["content"]
+                out = {
+                    "action": "history", "need": {
+                        "field": "metric", "ticker": "ACME", "topic": "net revenue",
+                    },
+                }
+            elif purpose == "conversation_history_summary":
+                assert body["turns"] == [{"id": sources[0], "quote": quote}]
+                out = {
+                    "through_sequence": 1, "anchors": [{
+                        "turn_id": sources[0], "ticker": "ACME", "topic": "net revenue",
+                        "field": "metric",
+                        "excerpt": quote + " invented" if fault == "invented_quote" else quote,
+                    }],
+                }
+            elif purpose == "query_planning":
+                assert body["conversation"]["archived_user"] == {
+                    "turn_id": sources[0], "question": quote,
+                }
+                answer = receipt(
+                    [("ACME", [2025])],
+                    intent(
+                        "ACME FY2025 revenue", ["ACME"], [2025],
+                        history_source_turn_ids=[] if fault == "unused_anchor" else [sources[0]],
+                    ),
+                    body["request"]["question"],
+                )
+                answer.research.as_of = date.fromisoformat(body["request"]["as_of"])
+                out = answer.model_dump(mode="json")
+            else:
+                return super().generate(messages, **kwargs)
+            return {"answer": json.dumps(out), "finish_reason": "stop"}
+
+    @contextmanager
+    def fixed_resources(_config):
+        yield store, Model(), None, None
+
+    monkeypatch.setattr("finrag.serving.conversation_api.resources", fixed_resources)
+    factory = live_factory(
+        settings().database_url.get_secret_value(), tmp_path / "memory", cfg, repo.schema,
+        memory_policy=mode,
+    )
+    with TestClient(create_app(cfg, conversation_factory=factory, conversation_live=True)) as client:
+        c = create(client, cutoff="2026-10-11")
+        owner = digest(client.cookies[COOKIE])
+        sources = []
+        for n, message in enumerate((quote, "Another subject.", "Still another subject.")):
+            turn, lease = repo.admit(c["id"], owner, TurnInput(
+                client_key=f"prefix-{n}", expected_revision=n, raw_message=message,
+            ))
+            repo.complete(c["id"], owner, turn.id, lease, TurnResult(outcome="answered"))
+            sources.append(turn.id)
+        c["revision"] = len(sources)
+        snapshot, _ = send(client, c, payload(c, {
+            "message": "按开头讨论过的口径查 ACME FY2025 revenue",
+            "kind": "research", "scope_patch": {},
+        }))
+    result = snapshot["turn"]["result"]
+    assert result["outcome"] == outcome
+    assert result["usage"]["provider_calls"] == 0
+    assert calls.count("conversation_history_route") == 1
+    assert calls.count("conversation_history_summary") == (1 if mode == "summary" else 0)
+    if outcome == "answered":
+        assert result["resolved_intent"]["history_source_turn_ids"] == [sources[0]]
+        assert snapshot["trace"]["runtime_evidence"]
+    else:
+        assert calls.count("query_planning") == (2 if fault == "unused_anchor" else 0)
+        assert not snapshot["trace"].get("search_records")
+
+
+def test_opt_in_baselines_commit_disambiguate_resume_and_preserve_defaults(
+    fixture, monkeypatch, tmp_path,
+):
+    _, repo, _, _ = fixture
+    _, store, answer_model = setup_receipts(monkeypatch, tmp_path)
+    cfg = ServingConfig()
+    documents = [
+        filing(ticker, year, f"{year + 1}-02-01").model_copy(update={
+            "sha256": digest(f"{ticker}-{year}"), "period_end": f"{year}-12-31",
+        })
+        for ticker, year in (("ACME", 2024), ("ACME", 2025), ("BRAVO", 2024))
+    ]
+    store.catalog = lambda: Catalog(documents)
+    blocks = {}
+    for doc in documents:
+        lines = [
+            "Consolidated Statements of Operations", "(In millions of U.S. dollars)",
+            f"Year ended | December 31, {doc.fiscal_year}\nRevenue | $ | {165 if doc.fiscal_year == 2025 else 125}",
+        ]
+        for i, (kind, body) in enumerate(zip(("heading", "text", "table"), lines, strict=True)):
+            b = Block(
+                id=f"{doc.id}-{i}", document_id=doc.id, ordinal=i, kind=kind, section="Item 8",
+                text=body, start=1000 * i, end=1000 * i + len(body), locator={},
+            )
+            blocks[b.id] = {"payload": b.model_dump()}
+    store.publication = lambda doc_id: {"signature": digest(doc_id)}
+    store.block_payloads = lambda ids: [blocks[identity] for identity in ids]
+    store.source_statement_blocks = lambda doc_id, _: store.block_payloads(
+        [f"{doc_id}-{i}" for i in range(3)]
+    )
+    planned = []
+
+    class Model(answer_model):
+        def generate(self, messages, **kwargs):
+            if kwargs["purpose"] != "query_planning":
+                assert kwargs["purpose"] != "conversation_history_summary"
+                return super().generate(messages, **kwargs)
+            body = json.loads(messages[1]["content"])
+            context, request = body["conversation"], body["request"]
+            planned.append(context)
+            comparison = context["comparison"]
+            origin = context.get("comparison_origin")
+            if comparison:
+                assert comparison["basis"]["ticker"] == "ACME"
+                result = receipt(
+                    [("ACME", [2024, 2025])],
+                    intent(
+                        "ACME FY2025 revenue", ["ACME"], [2024, 2025],
+                        metric=comparison["basis"]["metric"], business_scope="consolidated",
+                        comparison_source_turn_id=comparison["confirmed_in_turn_id"],
+                        history_source_turn_ids=[origin["turn_id"]],
+                    ),
+                    request["question"], temporal_source="reading_context", temporal_quote="FY25",
+                )
+            else:
+                result = receipt(
+                    [("ACME", [2024, 2025])],
+                    intent("ACME FY2025 revenue", ["ACME"], [2024, 2025]), request["question"],
+                )
+            result.research.as_of = date.fromisoformat(request["as_of"])
+            return {"answer": result.model_dump_json(), "finish_reason": "stop"}
+
+    @contextmanager
+    def fixed_resources(_config):
+        yield store, Model(), None, None
+
+    monkeypatch.setattr("finrag.serving.conversation_api.resources", fixed_resources)
+    factory = live_factory(
+        settings().database_url.get_secret_value(), tmp_path / "baselines", cfg, repo.schema,
+        memory_policy="summary",
+    )
+    with TestClient(create_app(cfg, conversation_factory=factory, conversation_live=True)) as client:
+        c = create(client, cutoff="2026-10-11")
+
+        def ask(question, clarification=None):
+            nonlocal c
+            response, _ = send(client, c, payload(c, {
+                "message": question, "kind": "research", "scope_patch": {},
+            }, clarification=clarification))
+            c = response["conversation"]
+            assert response["turn"]["result"]["usage"]["provider_calls"] == 0
+            return response
+
+        entry = ask("把 ACME FY24 合并收入存为「起点」，不要设默认。")
+        assert "125 百万美元" in entry["turn"]["result"]["answer"]
+        assert ask("BRAVO FY24 合并营收存成「起点」。")["turn"]["result"]["outcome"] == "answered"
+        assert c["baseline_registry"]["defaults"] == {}
+        previous = c["baseline_registry"]
+        prompt = ask("按我保存的「起点」比，FY25 增幅是多少？")
+        assert prompt["turn"]["result"]["outcome"] == "clarification_required"
+        assert len(c["pending"]["baseline_options"]) == 2
+        assert planned == []
+        resume = ask("选 ACME 的版本，就这一次。", c["pending"]["id"])
+        assert resume["turn"]["result"]["outcome"] == "answered"
+        assert planned[-1]["comparison_origin"]["turn_id"] == prompt["turn"]["id"]
+        assert c["baseline_registry"] == previous
+        assert c["pending"] is None
+        plans_before = len(planned)
+        difference = ask("ACME 用保存的「起点」比，FY25 多多少？")
+        result = difference["turn"]["result"]
+        assert result["outcome"] == "answered" and "40 百万美元" in result["answer"]
+        assert result["resolved_intent"]["comparison_source_turn_id"] == entry["turn"]["id"]
+        assert len(difference["trace"]["runtime_evidence"]) == 2
+        assert len(planned) == plans_before
+        assert c["baseline_registry"] == previous
+
+        future = ask("ACME 的合并收入以后用 FY25 当默认基准。")
+        assert future["turn"]["result"]["outcome"] == "answered"
+        old_default = next(iter(c["baseline_registry"]["defaults"].values()))
+        historical = ask("只用截至 2025-12-31 已公开的材料。能用 ACME 的默认基准和 FY24 比吗？")
+        assert historical["turn"]["result"]["outcome"] == "insufficient_evidence"
+        assert historical["trace"]["runtime_evidence"] == []
+        assert next(iter(c["baseline_registry"]["defaults"].values())) == old_default
+        pinned = ask("ACME 这次临时用 FY24 作基准，FY25 多多少？")
+        assert pinned["turn"]["result"]["outcome"] == "answered"
+        assert planned[-1]["comparison"] is None
+        assert next(iter(c["baseline_registry"]["defaults"].values())) == old_default
+
+        replaced = ask("ACME 合并收入以后改用 FY24 当默认基准。")
+        assert replaced["turn"]["result"]["outcome"] == "answered"
+        registry = c["baseline_registry"]
+        next_default = next(iter(registry["defaults"].values()))
+        assert next_default != old_default
+        assert registry["entries"][old_default]["superseded_by"] == next_default
+        assert len(registry["entries"]) == 4
+
+        ambiguous_past = ask(
+            "只用截至 2025-01-31 已公开的材料。按我保存的「起点」比，FY25 增加多少？"
+        )
+        assert ambiguous_past["turn"]["result"]["outcome"] == "clarification_required"
+        selected_past = ask("选 ACME 的版本。", c["pending"]["id"])
+        assert selected_past["trace"]["conversation_cutoff"]["effective_as_of"] == "2025-01-31"
+        assert selected_past["turn"]["result"]["outcome"] == "insufficient_evidence"
+        assert selected_past["trace"]["runtime_evidence"] == []
+        assert c["baseline_registry"] == registry
+
+
+def test_acceptance_schedule_captures_committed_turns_without_providers(fixture):
+    _, _, _, factory = fixture
+    schedule = runtime_inputs(DATASET)
+    snapshots = list(observe_schedule(factory, schedule))
+    observations = capture_observations(schedule, snapshots)
+    assert len(observations) == 24
+    assert {s["turn"]["conversation_id"] for s in snapshots} == {
+        snap["turn"]["conversation_id"] for snap in snapshots if snap["turn"]["sequence"] == 1
+    }
+    assert len({s["turn"]["conversation_id"] for s in snapshots}) == 4
+    assert all(row["usage"]["provider_calls"] == 0 for row in observations)
+    assert all(row["observation_mode"] == "offline_contract_fixture" for row in observations)
+
+
+def test_acceptance_pair_alternates_and_isolates_both_arms(fixture, tmp_path):
+    _, _, _, factory = fixture
+    inputs = runtime_inputs(DATASET)
+    budget = Budget(tmp_path / "fixture-budget.jsonl")
+    output = tmp_path / "fixture-pair"
+    report = run_pair(
+        inputs, {"window": factory, "summary": factory}, budget, Decimal("0.01"),
+        output, lambda: {"publication": "fixture"}, {}, fixture=True,
+    )
+    assert report["status"] == "completed"
+    assert report["execution"] == "offline_fixture"
+    assert [row["arm"] for row in report["order"]] == ["window", "summary", "summary", "window"] * 2
+    assert {arm["captured"] for arm in report["artifacts"].values()} == {24}
+    assert Decimal(report["budget_after"]["batch"]["known_usd"]) == 0
+    sessions = []
+    for arm in ("window", "summary"):
+        records = [
+            json.loads(line) for line in (output / f"{arm}-snapshots.jsonl").read_text().splitlines()
+        ]
+        sessions.append({item["conversation"]["id"] for item in records})
+    assert len(sessions[0]) == len(sessions[1]) == 4
+    assert sessions[0].isdisjoint(sessions[1])
+
+
+def test_acceptance_pair_stops_at_shared_batch_cap_and_preserves_observations(
+    fixture, tmp_path, monkeypatch,
+):
+    _, repo, _, _ = fixture
+    _, store, answer_model = setup_receipts(monkeypatch, tmp_path)
+    cfg = ServingConfig(run_policy=RunPolicy(answer_headroom_usd=Decimal(0)))
+    budget = Budget(tmp_path / "capped-budget.jsonl")
+    dispatches = []
+
+    class SimulatedModel(answer_model):
+        def generate(self, messages, **kwargs):
+            purpose = kwargs["purpose"]
+            reservation = budget.reserve("0.006", "deepseek", purpose)
+            current_control().provider_started("deepseek", purpose)
+            dispatches.append(purpose)
+            budget.settle(reservation, "0.005", {"fixture": True})
+            if purpose != "query_planning":
+                return super().generate(messages, **kwargs)
+            request = json.loads(messages[1]["content"])["request"]
+            response = receipt(
+                [("ACME", [2025])], intent("ACME FY2025 revenue", ["ACME"], [2025]),
+                request["question"],
+            )
+            response.research.as_of = date.fromisoformat(request["as_of"])
+            return {"answer": response.model_dump_json(), "finish_reason": "stop"}
+
+    @contextmanager
+    def fixtures(_config, *, operation_budget=None):
+        assert operation_budget is budget
+        yield store, SimulatedModel(), None, None
+
+    monkeypatch.setattr("finrag.serving.conversation_api.resources", fixtures)
+    output = tmp_path / "capped-run"
+    factories = {
+        arm: live_factory(
+            settings().database_url.get_secret_value(), output / f"{arm}-traces", cfg, repo.schema,
+            memory_policy=arm, operation_budget=budget,
+        )
+        for arm in ("window", "summary")
+    }
+    dialogues = [
+        {"dialogue_id": "H88", "initial_as_of": "2026-10-11", "turns": [
+            {"turn_id": "H88.T01", "message": "ACME FY2025 revenue"},
+        ]},
+        {"dialogue_id": "H89", "initial_as_of": "2026-10-11", "turns": [
+            {"turn_id": "H89.T01", "message": "ACME FY2025 revenue"},
+        ]},
+    ]
+    report = run_pair(
+        dialogues, factories, budget, Decimal("0.012"), output,
+        lambda: {"publication": "fixture"}, {}, fixture=True,
+    )
+    assert report["stop"] == "budget_stop"
+    assert report["status"] == "stopped"
+    assert len(dispatches) == 2
+    assert report["budget_after"]["batch"]["known_usd"] == "0.010"
+    assert report["budget_after"]["batch"]["unresolved_usd"] == "0"
+    assert len(report["order"]) == 2
+    assert json.loads((output / "window-observations.jsonl").read_text())["outcome"] == "answered"
+    assert json.loads((output / "summary-observations.jsonl").read_text())["outcome"] == "budget_exhausted"
+
+
+def test_reviewed_memory_entry_opens_and_cleans_up_an_isolated_namespace(fixture, tmp_path, monkeypatch):
+    _, repo, _, _ = fixture
+    draft = tmp_path / "reviewed-test-fixture"
+    draft.mkdir()
+    manifest = json.loads((DATASET / "manifest.json").read_text())
+    for filename in manifest["files"]:
+        (draft / filename).write_bytes((DATASET / filename).read_bytes())
+    (draft / "manifest.json").write_text(json.dumps({**manifest, "status": "reviewed_acceptance"}))
+    sources = [json.loads(line) for line in (draft / "source_catalog.jsonl").read_text().splitlines()]
+    documents = {item["document_id"]: item for item in sources}
+    snapshot = {
+        "documents": documents,
+        "indexed_documents": [
+            {"document_id": key, "signature": "fixture", "chunks": 1} for key in documents
+        ],
+    }
+    sandbox = tmp_path / "private-runs"
+    budget = Budget(tmp_path / "fixture-budget.jsonl")
+    monkeypatch.setattr(conversation_memory_run, "PRIVATE_RUNS", sandbox)
+    monkeypatch.setattr(conversation_memory_run, "shared_budget", lambda _: budget)
+    monkeypatch.setattr(conversation_memory_run, "current_publication", lambda _: snapshot)
+    schemas = set()
+
+    def observe_setup(inputs, factories, *_):
+        assert len(inputs) == 4 and set(factories) == {"window", "summary"}
+        for factory in factories.values():
+            with factory("offline-fixture") as service:
+                schema = service.repository.schema
+                assert schema != repo.schema and schema.startswith("finrag_conversations_t")
+                service.repository.create("offline-fixture", date(2026, 3, 1))
+                schemas.add(schema)
+        return {"setup": "verified_without_starts"}
+
+    monkeypatch.setattr(conversation_memory_run, "run_pair", observe_setup)
+    assert conversation_memory_run.run_approved(
+        draft, sandbox / "probe", None, Decimal(".01"), Decimal(1), Decimal(2),
+    ) == {"setup": "verified_without_starts"}
+    assert len(schemas) == 1
+    [schema] = schemas
+    row = repo.connection.execute("SELECT to_regnamespace(%s) AS namespace", (schema,)).fetchone()
+    assert row["namespace"] is None
+    assert budget.snapshot()["known_peak_list_cost_usd"] == "0"
 
 
 def test_stale_clarification_corrections_and_topic_switch(fixture):

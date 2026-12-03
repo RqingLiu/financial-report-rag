@@ -32,6 +32,9 @@ def main():
     a.add_argument("--metadata", type=Path, required=True, help="JSON {filing:{...},company:{...}}")
     a = sub.add_parser("aliases", help="trusted metadata-only alias registration")
     a.add_argument("--metadata", type=Path, required=True, help="JSON {ticker:[aliases]}")
+    a = sub.add_parser("segment-metadata", help="refresh business names from a published filing")
+    a.add_argument("--document-id", required=True)
+    a.add_argument("--html", type=Path, required=True)
     a = sub.add_parser("query")
     a.add_argument("question")
     a.add_argument("--as-of", required=True)
@@ -48,7 +51,13 @@ def main():
     modes.add_argument(
         "--conversation-live", action="store_true", help="enable paid localhost conversation turns"
     )
+    a.add_argument(
+        "--conversation-memory", choices=("window", "summary"),
+        help="attach an experimental memory policy to live conversation turns",
+    )
     args = p.parse_args()
+    if args.command == "serve" and args.conversation_memory and not args.conversation_live:
+        p.error("--conversation-memory requires --conversation-live")
     try:
         if args.command == "conversation-db":
             from finrag.serving.conversation_api import LIVE_SCHEMA
@@ -80,7 +89,8 @@ def main():
 
                 dsn = settings().database_url.get_secret_value()
                 factory = (
-                    live_factory(dsn, ROOT / "logs/conversations/live", cfg)
+                    live_factory(dsn, ROOT / "logs/conversations/live", cfg,
+                                 memory_policy=args.conversation_memory)
                     if args.conversation_live
                     else offline_factory(dsn, ROOT / "logs/conversations")
                 )
@@ -132,6 +142,11 @@ def main():
             elif args.command == "aliases":
                 for ticker, aliases in json.loads(args.metadata.read_text()).items():
                     print(json.dumps(store.register_aliases(ticker, aliases), ensure_ascii=False))
+            elif args.command == "segment-metadata":
+                with args.html.open("rb") as source:
+                    raw = source.read(cfg.max_raw_bytes + 1)
+                registered = store.refresh_segment_labels(args.document_id, raw)
+                print(json.dumps(registered, ensure_ascii=False))
         print(json.dumps({"status": "ok", "command": args.command, "namespace": cfg.namespace}))
     except Exception as exc:  # noqa: BLE001 — never print DB/provider bodies
         data = {"status": "error", "error": safe_failure(exc)}

@@ -14,6 +14,7 @@ def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
         raise PlanRejected("crossencoder_limit80")
     blocks = fetch_blocks(shortlist, store)
     grades, priorities = {}, None
+    ungraded = set()
     with trace.stage(
         "rerank",
         {
@@ -34,7 +35,14 @@ def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
                 llm,
                 ROOT / "data/cache/rerank",
                 logs,
+                budget_fallback=config.rerank_budget_fallback,
+                compact_response=config.rerank_compact_response,
+                compact_lines=config.rerank_compact_lines,
+                **({"verified_partial_reuse": True} if config.rerank_verified_partial_reuse else {}),
             )
+            ungraded = {
+                chunk_id for batch in event for chunk_id in batch.get("ungraded_candidate_ids", [])
+            }
         elif config.reranker == "crossencoder":
             query = json.dumps(
                 {
@@ -55,8 +63,9 @@ def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
         stage["outputs"] = {
             "event": event,
             "scores": priorities if priorities is not None else grades,
+            **({"ungraded_candidates": len(ungraded)} if ungraded else {}),
         }
-    shortlist = [h for h in shortlist if h.chunk.id in grades]
+    shortlist = [h for h in shortlist if h.chunk.id in grades or h.chunk.id in ungraded]
     with trace.stage(
         "context_build",
         {
@@ -77,6 +86,8 @@ def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
             config.full_prompt_tokens,
             priority_scores=priorities,
             max_items=config.max_context_items,
+            min_grade=config.rerank_min_context_grade,
+            ungraded_ids=ungraded,
         )
         stage["outputs"] = {**metadata, "evidence": evidence}
     return selected, texts, evidence, metadata

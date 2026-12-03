@@ -8,9 +8,11 @@ import pytest
 from psycopg import sql
 
 from finrag.core.config import settings
+from finrag.core.files import digest
 from finrag.core.models import Block, Chunk, Filing, IndexConfig
 from finrag.retrieval.store import LiveStore
 from finrag.serving.config import ServingConfig
+from finrag.serving.errors import ServingError
 
 pytestmark = pytest.mark.skipif(
     os.getenv("FINRAG_INTEGRATION") != "1", reason="opt-in local PostgreSQL"
@@ -65,6 +67,31 @@ def record(store, doc="opaque-source", year=2024):
         block_ids=[b.id],
     )
     return f, b, c
+
+
+def test_segment_metadata_refresh_checks_original_filing_and_preserves_publication(fixture):
+    store = fixture
+    filing, block, chunk = record(store)
+    raw = b"""
+    <html><ix:header><xbrli:context id="s">
+      <xbrldi:explicitMember dimension="us-gaap:StatementBusinessSegmentsAxis">
+        newco:NetworkCloudServicesSegmentMember
+      </xbrldi:explicitMember>
+    </xbrli:context></ix:header>
+    <table><tr><td>NCS</td><td><ix:nonFraction contextRef="s">40</ix:nonFraction></td></tr></table>
+    </html>"""
+    filing = filing.model_copy(update={"sha256": digest(raw)})
+    store.publish(filing, [block], [chunk], [[1, 0, 0, 0]])
+    before = store.publication(filing.id)
+    with pytest.raises(ServingError, match="raw_checksum_mismatch"):
+        store.refresh_segment_labels(filing.id, raw + b" ")
+    labels = {"NCS": "newco:NetworkCloudServicesSegmentMember"}
+    assert store.refresh_segment_labels(filing.id, raw)["segment_labels"] == labels
+    assert store.refresh_segment_labels(filing.id, raw)["segment_labels"] == labels
+    assert store.publication(filing.id) == before
+    assert not store.catalog().business_mentions("NCS revenue", "2025-01-01")
+    store.config = store.config.model_copy(update={"segment_routing": True})
+    assert store.catalog().business_mentions("NCS revenue", "2025-01-01") == {"NCS": "NEWCO"}
 
 
 def test_publish_rollback_idempotency_and_reader_isolation(fixture):

@@ -6,6 +6,26 @@ from finrag.core.models import Block
 from finrag.ingestion.chunk import token_count
 
 
+def complete_cited_blocks(evidence, read_blocks):
+    """Resolve only complete, verbatim blocks within a bounded admitted context."""
+    ids = sorted({s["block_id"] for item in evidence for s in item["source_spans"]})
+    if not ids or len(ids) > 128:
+        return {}
+    blocks = {
+        row["payload"]["id"]: Block.model_validate(row["payload"]) for row in read_blocks(ids)
+    }
+    return {
+        item["citation"]: {
+            block.id: block for span in item["source_spans"]
+            if (block := blocks.get(span["block_id"]))
+            and block.document_id == item["document_id"]
+            and block.start == span["start"] and block.end == span["end"]
+            and block.text in item["text"]
+        }
+        for item in evidence
+    }
+
+
 class EvidenceStore:
     def __init__(self, repository, max_blocks=1000, max_characters=2000000):
         self.repository = repository

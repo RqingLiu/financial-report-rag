@@ -53,11 +53,15 @@ class ProviderFailure(RuntimeError):
 
 
 class Budget:
-    def __init__(self, path: Path, stop_usd="5.00"):
+    def __init__(self, path: Path, stop_usd="5.00", *, authorization_usd="5.00"):
         self.path = path
         self.stop = D(str(stop_usd))
-        if not self.stop.is_finite() or not D("0") < self.stop <= D("5.00"):
-            raise ValueError("Stop threshold must be positive and <=5.00 of the authorized $5")
+        self.authorization = D(str(authorization_usd))
+        if (
+            not self.stop.is_finite() or not self.authorization.is_finite()
+            or not D("0") < self.stop <= self.authorization
+        ):
+            raise ValueError("Stop threshold must be positive and within the authorized amount")
         path.parent.mkdir(parents=True, exist_ok=True)
 
     @contextmanager
@@ -258,7 +262,7 @@ class Budget:
             "unresolved_reserved_usd": str(sum(held.values(), D(0))),
             "unresolved_requests": list(held),
             "stop_usd": str(self.stop),
-            "authorization_usd": "5.00",
+            "authorization_usd": str(self.authorization),
             "basis": PRICE_SOURCES,
             "halted": any(r["event"] == "halt" for r in rows),
         }

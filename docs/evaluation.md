@@ -231,4 +231,6 @@ Next is E0: review realistic financial dialogue labels and boundaries before sem
 
 The full development cohort contains 49 turns in 13 chronological conversations, with two mandatory-clarification controls scored separately. Each run starts conversations empty. It uses actual earlier turn results and keeps references outside runtime. The five answer dimensions use all 43 answerable turns as the acceptance denominator, with zeros for no substantive delivery. Six expected evidence boundaries are scored as behaviors. Compare strict pass, numeric item checks, source integrity and material scope errors separately.
 
-[Paired report and per-turn findings](conversation-results.zh-CN.md) · [Frozen inputs, references and filings](../data/evaluation/conversation_financial_draft/README.md) · [Public result data](../reports/public/README.md).
+The frozen candidate rerun used the published PostgreSQL index, warm planner, embedding and reranker caches, and fresh DeepSeek answer generation. The original rubric was applied offline to changed answers. Prior verdicts were carried over for matching outcome, exact response and supplied evidence. Report scope, cache state and per-stage denominators with the scores. A separate collection of untouched dialogues is needed to evaluate generalization after tuning on this cohort.
+
+[Latest report and stage findings](conversation-results.zh-CN.md) · [Frozen inputs, references and filings](../data/evaluation/conversation_financial_draft/README.md) · [Public result data](../reports/public/README.md).

@@ -7,13 +7,15 @@ from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
-from pydantic import Field, field_serializer, model_validator
+from pydantic import Field, field_serializer, model_serializer, model_validator
 
 from finrag.agent.planner import ConfirmedContext, Contract, Plan, Request
 from finrag.core.models import Hit
 
 if TYPE_CHECKING:
+    from finrag.agent.conversation_baselines import BaselineSelection
     from finrag.agent.conversation_cutoff import CutoffDecision
+    from finrag.agent.conversation_history import HistoryRecovery
     from finrag.agent.conversation_planning import ConversationPlanningContext
 
 
@@ -73,6 +75,8 @@ class RunContext:
     prepared_plan: Plan | None = None
     conversation_planning: ConversationPlanningContext | None = None
     conversation_cutoff: CutoffDecision | None = None
+    conversation_history: HistoryRecovery | None = None
+    conversation_baselines: BaselineSelection | None = None
     catalog: Any = None
     retriever: Any = None
     transitions: list[dict] = field(default_factory=list)
@@ -115,6 +119,14 @@ class PendingClarification(Contract):
     question: str = Field(min_length=1, max_length=4000)
     options: list[str] = Field(default_factory=list, max_length=16)
     option_patches: dict[str, ScopePatch] = Field(default_factory=dict)
+    baseline_options: dict[str, str] = Field(default_factory=dict)
+
+    @model_serializer(mode="wrap")
+    def serialize_baseline_options(self, serialize):
+        data = serialize(self)
+        if not self.baseline_options:
+            data.pop("baseline_options", None)
+        return data
 
 
 class EvidenceRef(Contract):
@@ -144,6 +156,26 @@ class EvidenceRef(Contract):
         return self
 
 
+class PresentationSpan(Contract):
+    block_id: str
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+
+
+class PresentationCitation(Contract):
+    document_id: str
+    document_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    publication_id: str
+    chunk_id: str
+    spans: list[PresentationSpan] = Field(min_length=1, max_length=32)
+
+
+class PresentationSnapshot(Contract):
+    as_of: date
+    statements: list[str] = Field(min_length=1, max_length=24)
+    citations: dict[str, PresentationCitation] = Field(min_length=1, max_length=12)
+
+
 class ComparisonBasis(Contract):
     """A confirmed comparison definition. Financial values are read from sources."""
 
@@ -170,6 +202,43 @@ class ComparisonPatch(Contract):
 class SavedComparison(Contract):
     basis: ComparisonBasis
     confirmed_in_turn_id: str = Field(min_length=1, max_length=64)
+    source_pin: PresentationCitation | None = None
+
+
+class SavedBaseline(SavedComparison):
+    id: str = Field(min_length=1, max_length=64)
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    currency: str | None = Field(default=None, min_length=1, max_length=16)
+    superseded_by: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class BaselineRegistry(Contract):
+    entries: dict[str, SavedBaseline] = Field(default_factory=dict, max_length=64)
+    defaults: dict[str, str] = Field(default_factory=dict, max_length=64)
+
+    @model_validator(mode="after")
+    def valid_references(self):
+        if any(key != baseline.id for key, baseline in self.entries.items()):
+            raise ValueError("baseline_id_mismatch")
+        if not set(self.defaults.values()) <= self.entries.keys():
+            raise ValueError("unknown_baseline_default")
+        return self
+
+
+class BaselineMutation(Contract):
+    action: Literal["save", "save_default", "replace_default", "clear"]
+    authorization: str = Field(min_length=1, max_length=400)
+    year_anchor: str | None = Field(default=None, min_length=1, max_length=100)
+    entry: SavedBaseline | None = None
+    target_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+    @model_validator(mode="after")
+    def valid_action(self):
+        if (self.action == "clear") != (self.entry is None):
+            raise ValueError("invalid_baseline_mutation_entry")
+        if (self.action in {"clear", "replace_default"}) != (self.target_id is not None):
+            raise ValueError("invalid_baseline_mutation_target")
+        return self
 
 
 def apply_comparison_patch(previous, patch, turn_id, *, topic_switch=False):
@@ -191,11 +260,19 @@ class Conversation(Contract):
     scope: ConfirmedContext = Field(default_factory=ConfirmedContext)
     scope_sources: dict[str, str] = Field(default_factory=dict)
     comparison_baseline: SavedComparison | None = None
+    baseline_registry: BaselineRegistry | None = None
     summary: str = Field(default="", max_length=24000)
     summary_version: str | None = None
     summary_through_turn: int = Field(default=0, ge=0)
     pending: PendingClarification | None = None
     active_turn_id: str | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_baseline_registry(self, serialize):
+        data = serialize(self)
+        if self.baseline_registry is None:
+            data.pop("baseline_registry", None)
+        return data
 
 
 class TurnInput(Contract):
@@ -235,6 +312,8 @@ class TurnResult(Contract):
     search_queries: list[str] = Field(default_factory=list, max_length=192)
     resolved_intent: ResolvedIntent | None = None
     comparison_definition: ComparisonBasis | None = None
+    baseline_mutation: BaselineMutation | None = None
+    layered_memory: bool = False
     report_document_ids: list[str] = Field(default_factory=list, max_length=256)
     retained_result_ids: list[str] = Field(default_factory=list, max_length=12)
     route: str = Field(default="not_resolved", max_length=64)
@@ -248,13 +327,26 @@ class TurnResult(Contract):
     policy_id: str = Field(default="foundation-fixture-v1", max_length=128)
     policy_versions: dict[str, str] = Field(default_factory=dict)
     source_turn_ids: list[str] = Field(default_factory=list, max_length=100)
+    disclosure_as_of: date | None = None
     config_id: str | None = Field(default=None, max_length=128)
     prompt_id: str | None = Field(default=None, max_length=128)
     pending: PendingClarification | None = None
     pending_action: Literal["keep", "clear", "replace"] = "keep"
     evidence_checks: list[dict] = Field(default_factory=list, max_length=100)
     citation_map: dict[str, dict] = Field(default_factory=dict)
+    presentation: PresentationSnapshot | None = None
     observation_mode: str = "offline_contract_fixture"
+
+    @model_serializer(mode="wrap")
+    def serialize_baseline_operation(self, serialize):
+        data = serialize(self)
+        if self.baseline_mutation is None:
+            data.pop("baseline_mutation", None)
+        if not self.layered_memory:
+            data.pop("layered_memory", None)
+        if self.disclosure_as_of is None:
+            data.pop("disclosure_as_of", None)
+        return data
 
 
 class ConversationTurn(Contract):

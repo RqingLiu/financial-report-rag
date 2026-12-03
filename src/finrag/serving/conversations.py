@@ -13,6 +13,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from finrag.agent.comparison_memory import comparison_after_turn
+from finrag.agent.conversation_layers import apply_baseline_mutation
 from finrag.agent.state import (
     Conversation,
     ConversationTurn,
@@ -318,6 +319,7 @@ class ConversationRepository:
             comparison = comparison_after_turn(
                 c.comparison_baseline, turn, result, interrupted=interrupted
             )
+            baselines = apply_baseline_mutation(c, turn, result, interrupted=interrupted)
             turn.result, turn.ended_at = result, now()
             turn.status = "interrupted" if interrupted else "completed"
             self.connection.execute(
@@ -331,6 +333,7 @@ class ConversationRepository:
                 )
             c.scope = scope
             c.comparison_baseline = comparison
+            c.baseline_registry = baselines
             for key in [
                 *turn.input.scope_patch.clear,
                 *turn.input.scope_patch.set.model_fields_set,

@@ -146,6 +146,86 @@ def test_answer_repair_preserves_evidence_and_remains_bounded():
     assert m.calls == 1
 
 
+@pytest.mark.parametrize("token", ["150", "15"])
+def test_truncated_or_unsigned_anchor_is_rejected(token):
+    sheet = Worksheet(
+        values=[{
+            "id": "v1", "value": token, "citation": "E1", "quote": token,
+            "unit": "USD_million", "label": "Signed expense",
+        }],
+        calculations=[],
+    )
+    audit = execute_worksheet(sheet, [{"citation": "E1", "text": "Readout | ( 150 )"}])
+    assert audit["values"] == []
+    assert audit["rejected"] == [{"id": "v1", "error": "operand_value_not_in_quote"}]
+
+
+def test_inline_worksheet_renders_one_call_and_withholds_bad_references():
+    data = {
+        "plan": {"needs": [{"id": "n1", "description": "Annual expense comparison"}]},
+        "inputs": {"original_question": "What changed?", "reading_context": "",
+                   "confirmed_context": None, "as_of": "2030-01-01"},
+        "runtime_evidence": [
+            {"citation": "E1", "text": "FY2030 expense | 375"},
+            {"citation": "E2", "text": "FY2029 expense | ( 150 )"},
+        ],
+    }
+    receipt = {
+        "sections": [{
+            "need_id": "n1", "status": "supported",
+            "answer": "Current 375[E1]; prior −150[E2]. Change [[calc:c1:0]]. "
+                      "Cross-check [[calc:c1:2]]%. Duplicated 525million[[calc:c1:0]]. "
+                      "Other [[calc:c9:2]].",
+            "citations": ["E1", "E2"], "missing_evidence": [],
+        }],
+        "limitations": [],
+        "worksheet": {
+            "values": [
+                {"id": "v1", "value": "375", "citation": "E1", "quote": "375",
+                 "unit": "USD_million", "label": "FY2030"},
+                {"id": "v2", "value": "-150", "citation": "E2", "quote": "( 150 )",
+                 "unit": "USD_million", "label": "FY2029"},
+            ],
+            "calculations": [
+                {"id": "c1", "expression": "v1-v2", "unit": "USD_million", "label": "Change"},
+            ],
+        },
+    }
+
+    class Model:
+        calls = 0
+
+        def generate(self, messages, **kw):
+            self.calls += 1
+            assert "worksheet" in messages[0]["content"]
+            assert kw["purpose"] == "planned_answer"
+            return {"answer": json.dumps(receipt), "finish_reason": "stop"}
+
+    model = Model()
+    result = generate_answer(data, model, inline_calculation=True)
+    assert model.calls == 1
+    assert "525[E1][E2]" in result["answer"] and "525.00%[E1][E2]" in result["answer"]
+    assert "525million[E1][E2]" in result["answer"]
+    assert "Other 未核验" in result["answer"] and "[[calc:" not in result["answer"]
+    assert result["arithmetic_audit"]["unresolved_references"] == ["c9:2"]
+    assert result["structured_answer"]["sections"][0]["status"] == "partial"
+    assert json.loads(result["raw_json_answer"]) == receipt
+
+    receipt["worksheet"] = ["invalid calculation payload"]
+    model = Model()
+    bad = generate_answer(data, model, inline_calculation=True)
+    assert model.calls == 1
+    assert bad["arithmetic_audit"]["rejected"] == [{"error": "invalid_worksheet"}]
+    assert bad["structured_answer"]["sections"][0]["status"] == "partial"
+    assert "Current 375[E1]" in bad["answer"]
+
+    receipt["worksheet"] = json.loads(result["raw_json_answer"])["worksheet"]
+    receipt["sections"][0].update(answer="Change [[calc:c1:0]].", citations=[])
+    standalone = generate_answer(data, Model(), inline_calculation=True)
+    assert standalone["structured_answer"]["sections"][0]["status"] == "supported"
+    assert "Change 525[E1][E2]." in standalone["answer"]
+
+
 def test_timeout_recovery_is_request_wide_and_counts_budget(monkeypatch):
     import finrag.retrieval.store as module
 

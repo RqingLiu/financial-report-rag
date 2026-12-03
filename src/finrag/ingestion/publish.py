@@ -5,6 +5,7 @@ from datetime import date
 from finrag.core.files import digest
 from finrag.ingestion.chunk import make_chunks
 from finrag.ingestion.parse import parse_html
+from finrag.ingestion.segments import extract_segment_labels
 from finrag.serving.errors import ServingError
 
 
@@ -46,10 +47,11 @@ def ingest_html(path, filing, store, embedder, company=None):
     if previous:
         return previous
     blocks = parse_html(raw, filing)
+    segment_labels = extract_segment_labels(raw, company or {"ticker": filing.ticker})
     chunks = make_chunks(blocks, filing, store.index_config)
     if not chunks or len(chunks) > store.config.max_document_chunks:
         raise ServingError("document_chunk_resource_limit")
     validate_source_coverage(blocks, chunks)
     # Cache and API batches are document-local; nothing becomes visible before vectors succeed.
     vectors = embedder.embed([c.embedding_text for c in chunks], input_type="document")
-    return store.publish(filing, blocks, chunks, vectors, company)
+    return store.publish(filing, blocks, chunks, vectors, company, segment_labels=segment_labels)

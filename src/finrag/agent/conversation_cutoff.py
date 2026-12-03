@@ -4,14 +4,25 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-CUTOFF = re.compile(
-    r"(?<!财年)(?<!报告期)截止日|披露截止|公开截止|信息截至|资料截至|假设今天|"
-    r"\b(?:disclosure|filing|information|document)\s+(?:cutoff|cut-off|as of)\b|"
-    r"\b(?:assume|pretend) today is\b",
-    re.IGNORECASE,
-)
 DATE = re.compile(
     r"(?<!\d)(\d{4})\s*(?:[-/]|年)\s*(\d{1,2})\s*(?:[-/]|月)\s*(\d{1,2})(?:\s*[日号])?(?!\d)"
+)
+CUTOFF = re.compile(
+    r"(?<!财年)(?<!报告期)截止日|披露截止|公开截止|信息截至|资料截至|假设今天|"
+    r"(?:信息|资料|披露)(?:范围|窗口)\s*(?:调整到|改回|改为|回到|回到原来的)?\s*截至|"
+    rf"截至(?=\s*{DATE.pattern}\s*(?:以前|之前|为止)?\s*(?:已(?:经)?|所)?(?:公开|披露|发布))|"
+    r"\b(?:disclosure|filing|information|document)\s+(?:cutoff|cut-off|as of)\b|"
+    r"\b(?:assume|pretend) today is\b|"
+    r"\b(?:only (?:use|consider)|using only)\s+(?:the\s+)?"
+    r"(?:filings|documents|information)\s+(?:public|published|available)\s+(?:on or before|by|as of)\b",
+    re.IGNORECASE,
+)
+REUSE_CUTOFF = re.compile(
+    r"(?:沿用|继续使用|继续用|保持|仍用)\s*(?:上轮|上一轮|之前|刚才|同一|相同|这[个一]|那[个一])?"
+    r"的?\s*(?:历史|披露|公开|信息|资料)?截止(?:日|日期)?"
+    r"|\b(?:keep|reuse|use|stick to)\s+(?:the\s+)?(?:same|previous|last)\s+"
+    r"(?:(?:disclosure|filing|information)\s+)?(?:cutoff|cut-off)\b",
+    re.IGNORECASE,
 )
 DATE_AS_CUTOFF = re.compile(
     rf"(?:以|把|将)\s*{DATE.pattern}\s*(?:作为|设为|为)(?:披露|公开|信息|资料)?\s*$"
@@ -53,15 +64,19 @@ class CutoffDecision:
     reason: str
     source: str = ""
     needs_clarification: bool = False
+    source_turn_id: str | None = None
 
     def trace(self):
-        return {
+        row = {
             "previous_as_of": self.original.isoformat(),
             "effective_as_of": self.effective.isoformat(),
             "reason": self.reason,
             "source_quote": self.source,
             "needs_clarification": self.needs_clarification,
         }
+        if self.source_turn_id:
+            row["source_turn_id"] = self.source_turn_id
+        return row
 
 
 def days(text):
@@ -78,9 +93,14 @@ def days(text):
     return counts.get(tens, 1) * 10 + counts.get(units, 0)
 
 
-def resolve_cutoff(question, previous, *, locked=False):
+def resolve_cutoff(question, previous, *, locked=False, previous_turn=None):
     changes = []
+    reuse_source = None
     for clause in re.split(r"[，,；;。！？?\n]", question):
+        if reuse := REUSE_CUTOFF.search(clause):
+            if NEGATION.search(clause):
+                return CutoffDecision(previous, previous, "negated_cutoff_change", clause.strip(), True)
+            reuse_source = reuse.group()
         marker = CUTOFF.search(clause)
         if not marker:
             continue
@@ -93,28 +113,33 @@ def resolve_cutoff(question, previous, *, locked=False):
             return CutoffDecision(previous, previous, "negated_cutoff_change", clause.strip(), True)
         try:
             if len(explicit) == 1 and not relative:
-                changes.append((date(*map(int, explicit[0].groups())), "explicit_date", text))
+                changes.append((date(*map(int, explicit[0].groups())), "explicit_date", text, None))
             elif len(relative) == 1 and not explicit:
                 item = relative[0]
                 n = days(item["n1"] or item["n2"])
                 direction = item["before"] or item["after"]
                 if 1 <= n <= 366:
                     change = -n if EARLIER.fullmatch(direction) else n
-                    changes.append((previous + timedelta(days=change), "relative_days", text))
+                    changes.append((previous + timedelta(days=change), "relative_days", text, None))
                 else:
                     return CutoffDecision(previous, previous, "invalid_cutoff_offset", text, True)
             elif explicit or relative or CHANGE.search(text) or re.search(r"\d", text):
                 return CutoffDecision(previous, previous, "unresolved_cutoff_change", text, True)
         except (ValueError, OverflowError):
             return CutoffDecision(previous, previous, "invalid_cutoff_date", text, True)
+    if reuse_source:
+        if previous_turn is None:
+            return CutoffDecision(previous, previous, "missing_previous_cutoff", reuse_source, True)
+        value, source_id = previous_turn
+        changes.append((value, "prior_turn_cutoff", reuse_source, source_id))
     if not changes:
         return CutoffDecision(previous, previous, "conversation_default")
-    if len({value for value, _, _ in changes}) != 1:
+    if len({value for value, _, _, _ in changes}) != 1:
         return CutoffDecision(previous, previous, "conflicting_cutoff_changes", question, True)
-    value, reason, source = changes[0]
+    value, reason, source, source_id = changes[0]
     if locked and value != previous:
         return CutoffDecision(previous, previous, "conflicting_current_cutoff", source, True)
-    return CutoffDecision(previous, value, reason, source)
+    return CutoffDecision(previous, value, reason, source, source_turn_id=source_id)
 
 
 def is_filing_eligibility(question):
@@ -122,7 +147,7 @@ def is_filing_eligibility(question):
     if not ELIGIBILITY.fullmatch(parts[-1].strip()):
         return False
     for part in parts[:-1]:
-        if not part.strip():
+        if not part.strip() or REUSE_CUTOFF.fullmatch(part.strip()):
             continue
         marker = CUTOFF.search(part)
         if not marker:

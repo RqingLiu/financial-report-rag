@@ -21,7 +21,30 @@ class ServingConfig(Contract):
     sql_timeout_ms: int = Field(default=5000, ge=100, le=60000)
     regroup: bool = False
     reranker: Literal["none", "llm", "crossencoder"] = "llm"
+    rerank_min_context_grade: int = Field(default=1, ge=1, le=4)
+    rerank_budget_fallback: bool = False
+    rerank_compact_response: bool = False
+    rerank_compact_lines: bool = False
+    rerank_verified_partial_reuse: bool = False
     calculation_tool: bool = False
+    inline_calculation: bool = False
+    verified_segment_change: bool = False
+    verified_inventory_bridge: bool = False
+    verified_inventory_days: bool = False
+    verified_cash_flow_basis: bool = False
+    verified_revenue_growth: bool = False
+    verified_market_share_boundary: bool = False
+    verified_pinned_business_table: bool = False
+    verified_consolidated_followup: bool = False
+    verified_temporary_group_reuse: bool = False
+    verified_published_segment: bool = False
+    verified_segment_attribution: bool = False
+    verified_customer_disclosure: bool = False
+    compact_answer_payload: bool = False
+    conversation_focus: bool = False
+    segment_routing: bool = False
+    presentation_reuse: bool = False
+    group_scope_planning: bool = False
     crossencoder_model: Literal["rerank-3-lite", "rerank-3"] = "rerank-3-lite"
     evidence_tokens: int = Field(default=8000, ge=1000, le=16000)
     full_prompt_tokens: int = Field(default=24000, ge=4000, le=64000)
@@ -32,7 +55,11 @@ class ServingConfig(Contract):
     stop_usd: float = Field(default=5.00, gt=0, le=5.00)
 
     @model_validator(mode="after")
-    def hybrid_contract(self):
+    def validate_serving_options(self):
+        if self.calculation_tool and self.inline_calculation:
+            raise ValueError("select one calculation mode")
+        if self.rerank_compact_lines and not self.rerank_compact_response:
+            raise ValueError("ordered rerank lines require the compact response")
         if self.coarse_policy == "hybrid_replace" and (
             self.pipeline.fts_weight or self.pipeline.collect_fts_for_ablation
         ):

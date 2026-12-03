@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -12,7 +13,7 @@ from finrag.agent.planner import (
     plan_request,
     validate_plan,
 )
-from finrag.answering.generation import generate_answer
+from finrag.answering.generation import generate_answer, validate_answer
 from finrag.core.models import Block, Chunk, Filing, Hit
 from finrag.retrieval.context import assemble, build_context
 from finrag.retrieval.search import prepare_searches
@@ -68,6 +69,54 @@ def test_new_company_metadata_and_chinese_boundaries():
     assert validate_plan(plan(("ACME", "OTHER")), request, catalog, PipelineConfig())
     with pytest.raises(PlanRejected, match="explicit_company_lost"):
         validate_plan(plan(), request, catalog, PipelineConfig())
+
+
+def test_business_reference_is_cutoff_bound_and_requires_a_unique_issuer():
+    acme, other = filing(), filing("OTHER", day="2024-03-01")
+    catalog = Catalog([acme, other], segment_labels={acme.id: {"ACS"}, other.id: {"acs"}})
+    request = Request(question="ACS的收入", as_of="2024-02-29")
+    candidate = plan(as_of="2024-02-29")
+    candidate.companies[0].source_mention = "ACS"
+    assert validate_plan(candidate, request, catalog, PipelineConfig())
+    assert catalog.metadata(request.as_of)[0]["business_references"] == {"ACS": [acme.id]}
+    assert not catalog.business_mentions("ACSS的收入", request.as_of)
+    assert not catalog.business_mentions("不要 ACS", request.as_of)
+
+    for cutoff in ["2024-02-10", "2024-03-01"]:
+        with pytest.raises(PlanRejected, match="unrequested_company_selected"):
+            validate_plan(
+                candidate.model_copy(update={"as_of": date.fromisoformat(cutoff)}),
+                Request(question=request.question, as_of=cutoff),
+                catalog,
+                PipelineConfig(),
+            )
+
+
+def test_business_exclusions_do_not_change_issuer_exclusions():
+    acme, other = filing(), filing("OTHER")
+    catalog = Catalog(
+        [acme, other],
+        [{"ticker": "ACME", "name": "Acme Group", "aliases": ["Acme"]}],
+        segment_labels={acme.id: {"Acme Cloud", "Acme Devices"}},
+    )
+    date = "2026-10-11"
+    request = Request(question="OTHER收入，不要 Acme Cloud", as_of=date)
+    assert validate_plan(plan(("OTHER",)), request, catalog, PipelineConfig())
+    assert not catalog.explicit_exclusions(request.question, date)
+    assert catalog.explicit_exclusions("OTHER收入，不要 Acme", date) == {"ACME"}
+    with pytest.raises(PlanRejected, match="explicit_business_issuer_lost"):
+        validate_plan(
+            plan(("OTHER",)),
+            Request(question="对比 OTHER 和 Acme Devices 的收入", as_of=date),
+            catalog,
+            PipelineConfig(),
+        )
+    wrong_name = plan()
+    wrong_name.companies[0].source_mention = "Acme"
+    with pytest.raises(PlanRejected, match="company_mention_alias_mismatch"):
+        validate_plan(
+            wrong_name, Request(question="Acme Cloud 的收入", as_of=date), catalog, PipelineConfig()
+        )
 
 
 def test_exclusions_and_confirmed_scope_cannot_be_lost():
@@ -244,6 +293,56 @@ def test_answer_validates_all_needs_and_citation_ids_without_gold():
 
     with pytest.raises(PlanRejected, match="invalid_citation"):
         generate_answer(data, Bad())
+
+
+def test_generation_only_scope_contract_preserves_required_evidence():
+    data = {
+        "plan": {"needs": [
+            {"id": "n1", "description": "Requested cost change"},
+            {"id": "n2", "description": "Unasked market outlook"},
+        ]},
+        "inputs": {
+            "original_question": "Did costs go down?",
+            "reading_context": "",
+            "confirmed_context": None,
+            "as_of": "2026-10-11",
+        },
+        "runtime_evidence": [{"citation": "E1", "text": "Costs fell from 8 to 6."}],
+    }
+    answer = {
+        "sections": [{
+            "need_id": "n1", "status": "partial", "answer": "Costs fell [E1].",
+            "citations": ["E1"], "missing_evidence": ["Comparable unit costs"],
+        }],
+        "limitations": ["Reported total costs"],
+        "omitted_needs": ["n2"],
+    }
+
+    def receipt():
+        return {"answer": json.dumps(answer), "finish_reason": "stop"}
+
+    class Model:
+        def generate(self, messages, **kwargs):
+            assert "omitted_needs" in messages[0]["content"]
+            return receipt()
+
+    result = generate_answer(data, Model(), scope_bound=True)
+    assert "Costs fell [E1]" in result["answer"]
+    assert "Comparable unit costs" in result["answer"]
+    assert "Unasked market outlook" not in result["answer"]
+    assert result["structured_answer"]["omitted_needs"] == ["n2"]
+    assert result["prompt_version"].endswith("-scope-bound-v2")
+    with pytest.raises(PlanRejected, match="answer_schema_invalid"):
+        validate_answer(receipt(), data["plan"], data["runtime_evidence"])
+
+    for omitted in (["n1", "n2"], ["n2", "n2"], ["n2", "other"]):
+        answer["omitted_needs"] = omitted
+        with pytest.raises(PlanRejected, match="answer_invalid_scope_omissions"):
+            validate_answer(receipt(), data["plan"], data["runtime_evidence"], scope_bound=True)
+    answer["omitted_needs"] = ["n2"]
+    answer["sections"][0]["answer"] = "Costs fell [E9]."
+    with pytest.raises(PlanRejected, match="answer_invalid_citation"):
+        validate_answer(receipt(), data["plan"], data["runtime_evidence"], scope_bound=True)
 
 
 def test_opaque_document_id_and_explicit_year_exclusion():

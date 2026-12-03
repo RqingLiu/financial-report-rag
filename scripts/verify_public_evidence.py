@@ -66,6 +66,87 @@ def verify_baseline41():
     return len(cases)
 
 
+def verify_candidate_conversation_report(report, expected, labels, controls):
+    cases, quality = report["cases"], report["quality"]
+    by_id = {case["id"]: case for case in cases}
+    assert [case["id"] for case in cases] == expected + controls
+    assert report["planned"] == len(cases)
+    assert all(by_id[key]["expected_outcome"] == labels[key]["expected_outcome"] for key in expected)
+    main = [by_id[key] for key in expected]
+    controls = [by_id[key] for key in controls]
+    assert all(case["expected_outcome"] == "clarify" for case in controls)
+    assert sum(
+        case["outcome"] == "clarification_required" and case["strict_pass"] is True
+        for case in controls
+    ) == quality["clarification_controls_passed"]
+    for case in cases:
+        assert re.fullmatch(r"[a-f0-9]{64}", case["trace_sha256"])
+        assert all(
+            type(score) is int and 1 <= score <= 5
+            for score in (case["scores_1_to_5"] or {}).values()
+            if score is not None
+        )
+    reviewed = [case for case in main if case["strict_pass"] is not None]
+    passed = sum(case["strict_pass"] is True for case in reviewed)
+    assert len(main) == quality["main_planned"]
+    assert len(reviewed) == quality["main_reviewed"]
+    for field, denominator in (
+        ("strict_pass_reviewed", len(reviewed)), ("confirmed_strict_pass_lower_bound", len(main)),
+    ):
+        rate = quality[field]
+        assert rate["numerator"] == passed and rate["denominator"] == denominator
+        close(passed / denominator, rate["value"])
+    assert sorted(case["id"] for case in main if case["material_error"]) == sorted(
+        report["material_error_turn_ids"]
+    )
+    answered = {"answer", "partial_answer"}
+    answerable = [case for case in main if case["expected_outcome"] in answered]
+    assert len(answerable) == 43
+    assert sum(case["outcome"] in {"answered", "partial_answer"} for case in answerable) == (
+        quality["answerable_delivered"]
+    )
+    axes = {"completeness", "truthfulness", "faithfulness", "relevance", "clarity"}
+    assert axes == quality["all_answerable_scores_0_to_100"].keys() == quality["scored_dimensions"].keys()
+    for dimension in axes:
+        values = [(case["scores_1_to_5"] or {}).get(dimension) for case in main]
+        scored = [value for value in values if value is not None]
+        claim = quality["scored_dimensions"][dimension]
+        assert len(scored) == claim["n"]
+        close(mean(scored), claim["mean"])
+        close(
+            20 * mean((case["scores_1_to_5"] or {}).get(dimension) or 0 for case in answerable),
+            quality["all_answerable_scores_0_to_100"][dimension],
+        )
+    numeric = Counter(check for case in main for check in case["numeric_checks"] or [])
+    assert numeric == quality["reviewed_numeric_checks"]
+    assert sum(len(labels[key]["numeric_checks"]) for key in expected) == quality["required_numbers"]
+    expected_boundaries = [case for case in main if case["expected_outcome"] not in answered]
+    assert len(expected_boundaries) == quality["insufficiency_expected"]
+    assert sum(case["strict_pass"] is True for case in expected_boundaries) == quality["insufficiency_strict_pass"]
+    dialogues = {}
+    for case in main:
+        dialogues.setdefault(case["id"].split(".")[0], []).append(case["strict_pass"] is True)
+    assert len(dialogues) == quality["complete_dialogues_planned"]
+    assert sum(all(turns) for turns in dialogues.values()) == quality["complete_dialogues_passed"]
+    total = Decimal(report["new_cost_usd"])
+    assert total == sum(Decimal(case["new_cost_usd"]) for case in cases)
+    attempted = []
+    planned = []
+    for batch in report["batches"]:
+        cost = Decimal(batch["known_usd"])
+        assert 0 <= cost <= Decimal(batch["cap_usd"]) < Decimal("0.20")
+        planned.extend(batch["planned"])
+        batch_ids = [turn["turn_id"] for turn in batch["attempted"]]
+        assert set(batch_ids) <= set(batch["planned"])
+        assert cost == sum(Decimal(by_id[key]["new_cost_usd"]) for key in batch_ids)
+        assert all(by_id[turn["turn_id"]]["outcome"] == turn["outcome"] for turn in batch["attempted"])
+        attempted.extend(batch_ids)
+    assert sorted(planned) == sorted(by_id)
+    assert sorted(attempted) == sorted(case["id"] for case in cases if case["outcome"] != "not_attempted")
+    assert len(attempted) == report["attempted"]
+    return len(cases)
+
+
 def verify_conversation_reports():
     dataset = ROOT / "data/evaluation/conversation_financial_draft"
     rows = [json.loads(line) for line in (dataset / "inputs.jsonl").read_text().splitlines()]
@@ -78,11 +159,22 @@ def verify_conversation_reports():
         "labels.jsonl": "labels_sha256",
         "source_catalog.jsonl": "source_catalog_sha256",
     }
+    rubric = json.loads(
+        (ROOT / "specs/009-answer-evaluation/contracts/whole_answer_rubric.json").read_text()
+    )
+    rubric_sha = sha256(json.dumps(
+        rubric, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+    ).encode()).hexdigest()
     validated = {}
     for path in sorted((ROOT / "reports/public").glob("conversation49-*.json")):
         report = json.loads(path.read_text())
+        assert report["rubric_sha256"] == rubric_sha
         for name, key in local_recipe.items():
             assert report["dataset"][key] == sha256((dataset / name).read_bytes()).hexdigest()
+        if "quality" in report:
+            assert "summary" not in report and report["schema_version"] == 1
+            validated[path.name] = verify_candidate_conversation_report(report, expected, labels, controls)
+            continue
         cases, summary = report["cases"], report["summary"]
         assert [case["id"] for case in cases] == expected + controls
         assert all(

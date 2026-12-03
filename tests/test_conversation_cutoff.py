@@ -21,6 +21,10 @@ from finrag.serving.config import ServingConfig
         ("Move the disclosure cutoff 2 days later.", "2024-03-03", "relative_days"),
         ("将信息截止日改为 2024/02/29", "2024-02-29", "explicit_date"),
         ("以 2024年2月29日 为信息截止日，这份年报可用吗？", "2024-02-29", "explicit_date"),
+        ("只使用截至 2024/02/29 所公开的资料，查营业收入", "2024-02-29", "explicit_date"),
+        ("信息范围改回截至 2024-02-29，查现金流", "2024-02-29", "explicit_date"),
+        ("Only consider filings published by 2024-02-29.", "2024-02-29", "explicit_date"),
+        ("截至 2023 年 12 月 31 日的现金余额", "2024-03-01", "conversation_default"),
         ("财年截止日 2023 年 12 月 31 日的收入", "2024-03-01", "conversation_default"),
         ("截止日推迟几天", "2024-03-01", "unresolved_cutoff_change"),
         ("不要把信息截止日推迟两天", "2024-03-01", "negated_cutoff_change"),
@@ -31,6 +35,21 @@ def test_turn_cutoff_language(question, expected, reason):
     r = resolve_cutoff(question, date(2024, 3, 1))
     assert r.effective.isoformat() == expected
     assert r.reason == reason
+
+
+def test_prior_cutoff_requires_a_recorded_turn_and_cannot_override_an_explicit_ui_date():
+    session_date = date(2025, 4, 1)
+    historical = date(2025, 2, 3)
+    text = "沿用上轮的披露截止日。这份年报可用吗？"
+    assert resolve_cutoff(text, session_date).needs_clarification
+    reused = resolve_cutoff(text, session_date, previous_turn=(historical, "previous-turn"))
+    assert reused.effective == historical
+    assert reused.trace()["source_turn_id"] == "previous-turn"
+    conflict = resolve_cutoff(
+        text, session_date, locked=True, previous_turn=(historical, "previous-turn")
+    )
+    assert conflict.needs_clarification and conflict.effective == session_date
+    assert is_filing_eligibility(text)
 
 
 @pytest.mark.parametrize(

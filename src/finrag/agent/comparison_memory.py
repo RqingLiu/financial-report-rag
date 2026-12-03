@@ -134,5 +134,10 @@ def comparison_after_turn(previous, turn, result, *, interrupted=False):
         and intent.business_scope == basis.business_scope
         and basis.base_fiscal_year in intent.fact_years
     ):
-        return SavedComparison(basis=basis, confirmed_in_turn_id=turn.id)
+        pin = None
+        if result.reason == "verified_restated_group_baseline" and result.presentation:
+            pins = list(result.presentation.citations.values())
+            if len(pins) == 1 and pins[0].document_id == basis.source_document_id:
+                pin = pins[0]
+        return SavedComparison(basis=basis, confirmed_in_turn_id=turn.id, source_pin=pin)
     return previous

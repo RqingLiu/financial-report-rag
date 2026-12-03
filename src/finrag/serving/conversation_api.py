@@ -21,6 +21,8 @@ from finrag.agent.conversation import (
     ExistingTurnExecutor,
     prepare_research_turn,
 )
+from finrag.agent.conversation_baselines import BaselineSelection
+from finrag.agent.conversation_history import HistoryRecovery
 from finrag.agent.conversation_mock import SCENARIOS, MockConversationPolicy
 from finrag.agent.planner import Contract
 from finrag.agent.state import TurnInput
@@ -78,9 +80,11 @@ def offline_factory(dsn, root, schema="finrag_conversations"):
     return factory
 
 
-def live_factory(dsn, root, config, schema=LIVE_SCHEMA):
+def live_factory(dsn, root, config, schema=LIVE_SCHEMA, *, memory_policy=None, operation_budget=None):
     if config.engine != "langgraph":
         raise ValueError("live_conversations_require_langgraph")
+    if memory_policy not in {None, "window", "summary"}:
+        raise ValueError("unknown_conversation_memory_policy")
     traces = PrivateTraces(root)
 
     @contextmanager
@@ -89,16 +93,39 @@ def live_factory(dsn, root, config, schema=LIVE_SCHEMA):
 
         def prepare(conversation, turn):
             history = repo.recent_history(conversation.id, owner_id, before=turn.sequence)
-            return prepare_research_turn(conversation, turn, history)
+            return prepare_research_turn(
+                conversation, turn, history, presentation_reuse=config.presentation_reuse,
+                layered_baselines=bool(memory_policy),
+            )
 
         def execute(prepared, turn, trace, control):
+            recovery = None
+            if memory_policy:
+                def read_older(boundary, limit):
+                    control.before_sql()
+                    with repo.connection.transaction():
+                        repo.connection.execute("SELECT set_config('statement_timeout', %s, true)", (
+                            str(control.sql_timeout_ms(config.sql_timeout_ms)),
+                        ))
+                        return repo.recent_history(
+                            turn.conversation_id, owner_id, before=boundary, limit=limit,
+                        )
+
+                recovery = HistoryRecovery(memory_policy, turn, prepared.recent_turns, read_older)
             with ExitStack() as stack:
                 with trace.stage("resource_setup", {"mode": "live_conversation"}) as stage:
                     control.check()
-                    loaded = stack.enter_context(resources(config))
+                    kwargs = {"operation_budget": operation_budget} if operation_budget is not None else {}
+                    loaded = stack.enter_context(resources(config, **kwargs))
                     stage["outputs"] = {"engine": config.engine, "reranker": config.reranker}
                 control.check()
-                return ExistingTurnExecutor(config, *loaded)(prepared, turn, trace, control)
+                baselines = (
+                    BaselineSelection(prepared.baseline_registry, prepared.recent_turns)
+                    if prepared.baseline_registry is not None else None
+                )
+                return ExistingTurnExecutor(
+                    config, *loaded, history_recovery=recovery, baseline_selection=baselines,
+                )(prepared, turn, trace, control)
 
         try:
             yield SimpleNamespace(

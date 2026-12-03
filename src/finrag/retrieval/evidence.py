@@ -138,17 +138,39 @@ def select_reranked(
     balanced=False,
     priority_scores=None,
     max_items=30,
+    min_grade=1,
+    ungraded_ids=frozenset(),
 ):
     original_order = {h.chunk.id: i for i, h in enumerate(hits)}
-    remaining = [h for h in hits if priority_scores is not None or grades[h.chunk.id]["s"] > 0]
+    remaining = []
     selected, texts, decisions, sources = [], {}, [], {}
+    for hit in hits:
+        parent_id = hit.chunk.id
+        if priority_scores is not None:
+            remaining.append(hit)
+            continue
+        if parent_id in ungraded_ids and parent_id not in grades:
+            remaining.append(hit)
+            continue
+        grade = grades[parent_id]["s"]
+        if grade >= min_grade:
+            remaining.append(hit)
+        elif grade > 0:
+            decisions.append({
+                "parent_chunk_id": parent_id,
+                "decision": "below_context_grade",
+                "score": grade,
+                "minimum": min_grade,
+            })
     used, need_counts, prepared = 0, defaultdict(int), {}
     while remaining and len(selected) < max_items:
 
         def utility(hit):
             if priority_scores is not None:
                 return (-priority_scores[hit.chunk.id], 0, original_order[hit.chunk.id])
-            grade = grades[hit.chunk.id]
+            grade = grades.get(hit.chunk.id)
+            if grade is None:
+                return (0, 0, original_order[hit.chunk.id])
             novelty = (
                 sum(1 / (1 + need_counts[n]) for n in grade["n"]) if balanced else len(grade["n"])
             )
@@ -156,11 +178,11 @@ def select_reranked(
 
         remaining.sort(key=utility)
         parent = remaining.pop(0)
-        grade = grades[parent.chunk.id]
+        grade = grades.get(parent.chunk.id)
         if parent.chunk.id not in prepared:
             prepared[parent.chunk.id] = (
                 compact_source(parent, grade, blocks, filings[parent.chunk.document_id])
-                if compact
+                if compact and grade is not None
                 else assemble(parent, store, filings[parent.chunk.document_id], config)
             )
         option = prepared[parent.chunk.id]
@@ -187,20 +209,22 @@ def select_reranked(
         selected.append(hit)
         texts[hit.chunk.id] = text
         used += cost
-        for n in grade["n"]:
-            need_counts[n] += 1
+        if grade:
+            for n in grade["n"]:
+                need_counts[n] += 1
         for span in spans:
             sources.setdefault(span["block_id"], []).append((span["start"], span["end"]))
+        admission = {"selection_method": "coarse_budget_fallback"}
+        if priority_scores is not None:
+            admission = {"priority_score": priority_scores[parent.chunk.id]}
+        elif grade is not None:
+            admission = {"grade": grade}
         decisions.append(
             {
                 "parent_chunk_id": parent.chunk.id,
                 "context_chunk_id": hit.chunk.id,
                 "decision": "selected",
-                **(
-                    {"priority_score": priority_scores[parent.chunk.id]}
-                    if priority_scores is not None
-                    else {"grade": grade}
-                ),
+                **admission,
                 "tokens": cost,
             }
         )
@@ -219,9 +243,12 @@ def select_reranked(
             "full_prompt_cap": prompt_cap,
             "selected_items": len(selected),
             "decisions": decisions,
+            **({"ungraded_candidates": len(ungraded_ids)} if ungraded_ids else {}),
             "semantic_need_judgments_are": (
                 "not provided by crossencoder"
                 if priority_scores is not None
+                else "model judgments where available; coarse fallback is ungraded"
+                if ungraded_ids
                 else "model predictions, not verified support"
             ),
         },
