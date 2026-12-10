@@ -5,7 +5,12 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, DecimalException, localcontext
 from itertools import pairwise
+from typing import Literal
 
+from pydantic import Field, field_validator
+
+from finrag.agent.planner import ConfirmedContext, Contract, Request
+from finrag.agent.scope import FACT_YEAR, alias_spans, explicit_fiscal_years
 from finrag.answering.calculations import numeric
 from finrag.answering.inventory_bridge import CONSOLIDATED
 from finrag.answering.segment_margin import YEAR_HEADER, row_amounts
@@ -26,7 +31,23 @@ METRIC = re.compile(
     r"(?:库存|存货)周转天数|(?:inventory (?:turnover )?days|days inventory outstanding|DIO)",
     re.IGNORECASE,
 )
-OPENING_METRIC = re.compile(r"(?:期末(?:库存|存货)(?:余额)?|ending inventor(?:y|ies))", re.IGNORECASE)
+OPENING_METRIC = re.compile(r"(?:期末(?:库存|存货)(?:余额)?|(?:ending )?inventor(?:y|ies))", re.IGNORECASE)
+DIRECT_METRIC = re.compile(
+    r"(?:(?:那么|那|所以)[，,\s]*)?(?:请\s*)?(?:帮我\s*)?"
+    r"(?:(?:查(?:一下)?|比较|对比|算一下|计算|给我|看一下)\s*)?"
+    r"(?:(?:公司)?合并(?:口径)?\s*)?(?:的\s*)?(?:年度\s*)?(?:库存|存货)周转天数"
+    r"(?:是多少|多少|呢|如何|怎么变|是变长还是变短)?\s*[？?。]?"
+    r"|(?:(?:please )?(?:compare|calculate|check|show(?: me)?|what (?:is|are|was|were)) )?"
+    r"(?:the )?(?:annual )?(?:inventory (?:turnover )?days|days inventory outstanding|DIO)[?.]?",
+    re.IGNORECASE,
+)
+BALANCE_NAMES = ("balance sheet", "balance sheets", "statement of financial position", "statements of financial position")
+OPERATING_NAMES = tuple(
+    f"statement{plural} of {name}{suffix}"
+    for plural in ("", "s") for name in ("operations", "income", "earnings")
+    for suffix in ("", " and comprehensive income", " and comprehensive loss")
+)
+STATEMENT_WINDOWS = tuple(f"consolidated {name}" for name in (*BALANCE_NAMES, *OPERATING_NAMES))
 BALANCE_TITLE = re.compile(r"consolidated (?:balance sheets?|statements? of financial position)", re.IGNORECASE)
 OPERATING_TITLE = re.compile(
     r"consolidated statements? of (?:operations|income|earnings)(?: and comprehensive (?:income|loss))?",
@@ -43,6 +64,117 @@ FISCAL_WEEKS = re.compile(
     r"(?:each\s+)?(?:contained|consisted of|included|had)\s+(?P<weeks>5[23])\s*weeks",
     re.IGNORECASE,
 )
+
+
+class InventoryDaysCall(Contract):
+    operation: Literal["inventory_days"] = "inventory_days"
+    formula: Literal["average_inventory_cogs_actual_days_v1"] = "average_inventory_cogs_actual_days_v1"
+    scope: Literal["consolidated"] = "consolidated"
+    ticker: str = Field(pattern=r"^[A-Z0-9.-]{1,16}$")
+    fact_years: tuple[int, ...] = Field(min_length=1, max_length=3)
+    as_of: date
+    history_source_turn_id: str | None = None
+
+    @field_validator("fact_years")
+    @classmethod
+    def ordered_annual_years(cls, years):
+        if not 1901 <= min(years) <= max(years) <= 9999 or any(
+            after - before != 1 for before, after in pairwise(years)
+        ):
+            raise ValueError("inventory_days_requires_consecutive_annual_periods")
+        return years
+
+
+def inventory_days_requested(question):
+    return METRIC.search(question) or REQUEST.fullmatch(question.strip())
+
+
+def bind_inventory_days(request, context, catalog):
+    """Bind the user objective independently of model-created evidence needs."""
+    question = request.question.strip()
+    if len(question) > 1600 or not inventory_days_requested(question) or request.reading_context.strip() or (
+        context and (context.pending_clarification or context.comparison_status != "inactive")
+    ):
+        return None
+    scope = ConfirmedContext.model_validate(request.confirmed_context or {})
+    if catalog.business_mentions(question, request.as_of) or catalog.explicit_exclusions(question, request.as_of):
+        return None
+    issuer_text = catalog.issuer_text(question, request.as_of)
+    mentions = catalog.mentions(issuer_text)
+    mask = list(question)
+    for start, end, _ in alias_spans(issuer_text, catalog.companies):
+        mask[start:end] = " " * (end - start)
+    stated_years = explicit_fiscal_years(question)
+    # Strip only the issuer and fiscal-period words. Other user requirements remain in the objective.
+    objective = FACT_YEAR.sub(" ", "".join(mask))
+    objective = re.sub(r"\s+(?:and|vs\.?|to|和|与|到|至)\s+", " ", objective, flags=re.IGNORECASE)
+    objective = re.sub(r"^(?:按|的|for|in|of)\s+|\s+(?:for|in|of)$", "", objective.strip(), flags=re.IGNORECASE)
+    objective = re.sub(r"\s+", " ", objective).strip()
+    if not (REQUEST.fullmatch(objective) or DIRECT_METRIC.fullmatch(objective)):
+        return None
+    if len(mentions) > 1:
+        return None
+    focus = context.latest_focus if context else None
+    source = None
+    confirmed = {c.ticker for c in scope.companies or []}
+    if scope.ticker:
+        confirmed.add(scope.ticker)
+    if scope.report_document_id:
+        filing = catalog.by_id.get(scope.report_document_id)
+        if filing is None:
+            return None
+        confirmed.add(filing.ticker)
+    tickers = mentions or confirmed
+    years = stated_years
+    if not tickers or not years:
+        if (
+            not focus or len(focus.tickers) != 1 or not focus.fact_years
+            or not (OPENING_METRIC.fullmatch(focus.metric or "") or METRIC.fullmatch(focus.metric or "")
+                    or focus.metric == "inventory_days")
+            or not CONSOLIDATED.fullmatch(focus.business_scope or "")
+            or (tickers and tickers != set(focus.tickers))
+            or not context.recent_users or context.recent_users[-1].turn_id != context.latest_focus_turn_id
+        ):
+            return None
+        tickers = tickers or set(focus.tickers)
+        years = years or set(focus.fact_years)
+        source = context.latest_focus_turn_id
+    if len(tickers) != 1 or (confirmed and not tickers <= confirmed) or tickers & set(scope.excluded_tickers):
+        return None
+    ordered = sorted(years)
+    if not 1 <= len(ordered) <= 3 or ordered != list(range(ordered[0], ordered[-1] + 1)):
+        return None
+    return InventoryDaysCall(
+        ticker=next(iter(tickers)), fact_years=tuple(ordered), as_of=request.as_of, history_source_turn_id=source,
+    )
+
+
+def inventory_filings(task, catalog, request):
+    """Pin the eligible annual filing for each requested reporting year."""
+    scope = ConfirmedContext.model_validate(request.confirmed_context or {})
+    if (
+        task.as_of != request.as_of or task.ticker in scope.excluded_tickers
+        or (scope.ticker and task.ticker != scope.ticker)
+        or (scope.companies and task.ticker not in {company.ticker for company in scope.companies})
+    ):
+        return {}
+    report_years = scope.report_years
+    if scope.companies:
+        report_years = next((c.report_years for c in scope.companies if c.ticker == task.ticker), [])
+    filings = {}
+    for year in task.fact_years:
+        if report_years and year not in report_years:
+            continue
+        versions = [
+            f for f in catalog.by_company_year.get((task.ticker, year), ())
+            if f.form in {"10-K", "10-K/A"} and f.filed_at <= str(task.as_of)
+            and (not scope.report_document_id or scope.report_document_id == f.id)
+        ]
+        # An eligible amendment requires explicit original-filing scope before using these inputs.
+        if len(versions) == 1 and versions[0].form == "10-K":
+            filing = versions[0]
+            filings[filing.id] = filing
+    return filings if len(filings) == len(task.fact_years) else {}
 
 
 @dataclass(frozen=True)
@@ -180,56 +312,77 @@ def inventory_days(evidence, filings, read_blocks, years):
 
 
 def verified_inventory_days(data, context, catalog, read_blocks):
-    question = data["inputs"]["original_question"].strip()
-    focus = context.latest_focus
+    inputs = data["inputs"]
     plan = data["plan"]
+    request = Request(
+        question=inputs["original_question"], as_of=plan["as_of"],
+        reading_context=inputs.get("reading_context", ""), confirmed_context=inputs.get("confirmed_context"),
+    )
+    task = bind_inventory_days(request, context, catalog)
+    if task is None:
+        return None
     intent = (data.get("conversation_resolution") or {}).get("intent") or {}
-    tickers = intent.get("tickers") or []
-    years = sorted(set(intent.get("fact_years") or []))
+    companies = {c["ticker"]: c["report_years"] for c in plan["companies"]}
+    needs = plan["needs"]
+    if not needs:
+        return None
+    # The admitted RAG evidence must match this typed calculation's bound scope.
     if (
-        not REQUEST.fullmatch(question) or not focus or len(tickers) != 1 or focus.tickers != tickers
-        or len(years) != 2 or years[1] - years[0] != 1 or set(focus.fact_years) != set(years)
-        or not OPENING_METRIC.fullmatch(focus.metric or "") or not METRIC.fullmatch(intent.get("metric") or "")
-        or not CONSOLIDATED.fullmatch(focus.business_scope or "")
-        or not CONSOLIDATED.fullmatch(intent.get("business_scope") or "")
-        or context.latest_focus_turn_id not in intent.get("history_source_turn_ids", [])
-        or context.pending_clarification or context.comparison_status != "inactive"
-        or len(plan["needs"]) != 1 or [c["ticker"] for c in plan["companies"]] != tickers
+        set(companies) != {task.ticker} or not set(task.fact_years) <= set(companies[task.ticker])
+        or (intent and (
+            intent.get("tickers") != [task.ticker] or set(intent.get("fact_years") or []) != set(task.fact_years)
+            or not CONSOLIDATED.fullmatch(intent.get("business_scope") or "")
+            or (task.history_source_turn_id
+                and task.history_source_turn_id not in (intent.get("history_source_turn_ids") or []))
+        ))
     ):
-        return None
-    filings = {
-        f.id: f for f in catalog.filings
-        if f.ticker == tickers[0] and f.form == "10-K" and f.fiscal_year in years
-        and f.fiscal_year in plan["companies"][0]["report_years"] and f.filed_at <= plan["as_of"]
-    }
-    if set(years) != {f.fiscal_year for f in filings.values()} or len(filings) != 2:
-        return None
+        return missing_inventory_days(needs[0]["id"], request.question, "plan_scope_conflict", task)
+    filings = inventory_filings(task, catalog, request)
     evidence = [e for e in data["runtime_evidence"] if e["document_id"] in filings]
-    if not (rows := inventory_days(evidence, filings, read_blocks, years)):
-        return None
-    return render_answer(plan["needs"][0]["id"], rows, tickers[0], bool(question.isascii()))
+    rows = inventory_days(evidence, filings, read_blocks, task.fact_years) if filings else None
+    answer = (
+        render_answer(needs[0]["id"], rows, task.ticker, request.question.isascii())
+        if rows else missing_inventory_days(needs[0]["id"], request.question, "operands_unverified", task)
+    )
+    answer["arithmetic_audit"].update(
+        tool=task.model_dump(mode="json"), supporting_need_ids=[need["id"] for need in needs],
+    )
+    return answer
+
+
+def missing_inventory_days(need_id, question, reason, task):
+    text = (
+        "I cannot verify comparable opening and closing inventory, cost of goods sold, and actual fiscal days "
+        "from the available annual sources."
+        if question.isascii() else "当前年报证据无法核实同一口径的期初库存、期末库存、营业成本和实际财年天数，无法给出可靠的周转天数。"
+    )
+    return {
+        "answer": text, "prompt_version": VERSION, "model_called": False,
+        "arithmetic_audit": {"tool": task.model_dump(mode="json"), "reason": reason, "rows": []},
+        "structured_answer": {"sections": [{
+            "need_id": need_id, "status": "missing", "answer": "", "citations": [], "missing_evidence": [text],
+        }], "limitations": []},
+    }
 
 
 def render_answer(need_id, rows, ticker, english):
     display = [
         Decimal(row["inventory_days"]).quantize(Decimal(".01"), rounding=ROUND_HALF_UP) for row in rows
     ]
-    first, last = display
+    first, last = display[0], display[-1]
     refs = list(dict.fromkeys(cite for row in rows for cite in row["citations"]))
     citation_text = "".join(f"[{cite}]" for cite in refs)
     if english:
         direction = "fell" if last < first else "rose" if last > first else "was unchanged at this precision"
-        headline = (
-            f"{ticker}'s estimated annual inventory days {direction} "
-            f"(FY{rows[0]['year']} **{first} days**, FY{rows[1]['year']} **{last} days**) {citation_text}."
-        )
+        series = ", ".join(f"FY{row['year']} **{value} days**" for row, value in zip(rows, display, strict=True))
+        trend = f" {direction} from the first to the last year" if len(rows) > 1 else ""
+        headline = f"{ticker}'s estimated annual inventory days{trend} — {series} {citation_text}."
         formula = "Inventory days = (opening inventory + closing inventory) / 2 / cost of goods sold × actual fiscal days."
     else:
         direction = "缩短" if last < first else "延长" if last > first else "按显示精度持平"
-        headline = (
-            f"{ticker} 的年度库存周转天数{direction}，"
-            f"FY{rows[0]['year']} 约 **{first} 天**，FY{rows[1]['year']} 约 **{last} 天**{citation_text}。"
-        )
+        series = "，".join(f"FY{row['year']} 约 **{value} 天**" for row, value in zip(rows, display, strict=True))
+        trend = f"从首年到末年{direction}" if len(rows) > 1 else ""
+        headline = f"{ticker} 的年度库存周转天数{trend}，{series}{citation_text}。"
         formula = "周转天数 =（期初库存 + 期末库存）÷ 2 ÷ 同期营业成本 × 财年实际天数。"
     details = []
     for row, value in zip(rows, display, strict=True):

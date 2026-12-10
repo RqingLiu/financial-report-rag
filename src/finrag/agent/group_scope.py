@@ -50,6 +50,15 @@ SCOPE_SUFFIX = re.compile(
     r"|(?:\s+(?:(?:two|three|four)\s+)?(?:operating\s+|business\s+)?(?:segments|businesses|divisions))$",
     re.IGNORECASE,
 )
+DISPLAY_SUFFIX = re.compile(
+    r"(?:\s*[,，]\s*(?:分别(?:列示|列出|披露|展示)|逐项(?:列出|列示)|reported separately|listed separately))$",
+    re.IGNORECASE,
+)
+TRAILING_DESCRIPTION = re.compile(
+    r"\s*[（(](?:reported separately|listed separately|"
+    r"separate (?:segment |business )?(?:revenue|sales|disclosure)|分别(?:列示|披露))[）)]\s*$",
+    re.IGNORECASE,
+)
 PART_SEPARATOR = re.compile(r"\s*(?:[与和及、＋+]|\band\b|&)\s*", re.IGNORECASE)
 NEGATION = re.compile(
     r"不要|排除|不含|不包括|去掉|\b(?:without|exclude|excluding|except)\b", re.IGNORECASE
@@ -66,9 +75,13 @@ class GroupPlan:
 
 
 def named_parts(focus, history, ticker):
+    scope = (focus.business_scope or "").strip()
+    if NEGATION.search(scope):
+        return (), None
+    scope = DISPLAY_SUFFIX.sub("", TRAILING_DESCRIPTION.sub("", scope))
     parts = tuple(
         p.strip()
-        for p in PART_SEPARATOR.split(SCOPE_SUFFIX.sub("", focus.business_scope or "").strip())
+        for p in PART_SEPARATOR.split(SCOPE_SUFFIX.sub("", scope).strip())
         if p.strip()
     )
     if not 2 <= len(parts) <= 4 or len({p.casefold() for p in parts}) != len(parts):

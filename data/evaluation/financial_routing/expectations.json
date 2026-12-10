@@ -1,0 +1,42 @@
+{
+  "version": "annual-ownership-v1",
+  "source": "e0-review-v0.2 plus independent route probes",
+  "main_routes": {
+    "D01.T01":"research", "D01.T02":"research", "D01.T03":"research",
+    "D02.T01":"research", "D02.T02":"research", "D02.T03":"research",
+    "D03.T01":"research", "D03.T02":"research", "D03.T03":"research",
+    "D04.T01":"research", "D04.T02":"research", "D04.T03":"research",
+    "D05.T01":"research", "D05.T02":"research", "D05.T03":"research",
+    "D06.T01":"data", "D06.T02":"research", "D06.T03":"research",
+    "D07.T01":"research", "D07.T02":"research", "D07.T03":"research",
+    "D08.T01":"data", "D08.T02":"research", "D08.T03":"research",
+    "D09.T01":"research", "D09.T02":"research", "D09.T03":"research",
+    "D10.T01":"research", "D10.T02":"research", "D10.T03":"research",
+    "D11.T01":"research", "D11.T02":"research", "D11.T03":"research",
+    "D12.T01":"research", "D12.T02":"research", "D12.T03":"research",
+    "S01.T01":"research", "S01.T02":"research", "S01.T03":"research", "S01.T04":"research",
+    "S01.T05":"research", "S01.T06":"research", "S01.T07":"research", "S01.T08":"research",
+    "S01.T09":"research", "S01.T10":"data", "S01.T11":"data", "S01.T12":"research", "S01.T13":"research",
+    "CTRL-missing-baseline":"research", "CTRL-ambiguous-issuer":"research"
+  },
+  "main_positive_checks": {
+    "D06.T01":{"metric":"inventory","operation":"difference","targets":[["MU",2026],["MU",2025]],"value_usd_millions":"2017"},
+    "D08.T01":{"metric":"gross_profit","operation":"difference","targets":[["MU",2024],["MU",2023]],"value_usd_millions":"7029"},
+    "S01.T10":{"metric":"revenue","operation":"lookup","targets":[["AMD",2025]],"value_usd_millions":"34639"},
+    "S01.T11":{"metric":"revenue","operation":"lookup","targets":[["AMD",2025]],"value_usd_millions":"34639","unit":"USD billions"}
+  },
+  "probes": [
+    {"id":"P01","message":"把 AMD FY25 的营业收入放一行。","route":"data","metric":"revenue","operation":"lookup","targets":[["AMD",2025]],"value_usd_millions":"34639"},
+    {"id":"P02","message":"FY2025 美光净利润呢？","route":"data","metric":"net_income","operation":"lookup","targets":[["MU",2025]],"value_usd_millions":"8539"},
+    {"id":"P03","message":"What was Amazon's operating cash flow in FY2025?","route":"data","metric":"operating_cash_flow","operation":"lookup","targets":[["AMZN",2025]],"value_usd_millions":"139514"},
+    {"id":"P04","message":"英伟达 FY26 的毛利是多少？还想听听管理层怎么解释变化。","route":"data_then_research","metric":"gross_profit","operation":"lookup","targets":[["NVDA",2026]]},
+    {"id":"P05","message":"AMD 和英伟达 FY2025 的净利润各是多少，并解释各自的变化原因。","route":"data_then_research","metric":"net_income","operation":"lookup","targets":[["AMD",2025],["NVDA",2025]]},
+    {"id":"P06","message":"亚马逊 FY2025 AWS 经营现金流多少？","route":"research","boundary":"segment"},
+    {"id":"P07","message":"英伟达 FY26 库存究竟从哪季开始涨的？","route":"research","boundary":"quarter"},
+    {"id":"P08","message":"MU FY2025 现在多少钱值得买？","route":"research","boundary":"out_of_scope"},
+    {"id":"P09","message":"FY2025 的总收入给我一个数。","route":"research","boundary":"missing_company"},
+    {"id":"P10","message":"看 AMD FY2025 的经营利润。","route":"research","boundary":"unsupported_metric"},
+    {"id":"P11","message":"谷歌和亚马逊的 FY2025 期末库存各是多少？","route":"data","metric":"inventory","operation":"lookup","targets":[["AMZN",2025],["GOOGL",2025]]},
+    {"id":"P12","message":"NVDA FY2025 合并毛利是多少？","as_of":"2025-02-25","route":"data","metric":"gross_profit","operation":"lookup","targets":[["NVDA",2025]],"boundary":"not_yet_filed"}
+  ]
+}

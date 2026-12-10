@@ -6,11 +6,15 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, DecimalException
 from itertools import pairwise
 
+from finrag.agent.planner import Request
+from finrag.agent.presentation import rehydrate_citations
+from finrag.agent.state import PresentationCitation, PresentationSpan
 from finrag.answering.calculations import Worksheet, execute_worksheet, numeric
 from finrag.answering.generation import ScopeBoundAnswer, validate_sections
-from finrag.answering.segment_change import BUSINESS_TRANSLATIONS, MEASURES
+from finrag.answering.segment_change import BUSINESS_TRANSLATIONS, MEASURES, business_label
 from finrag.answering.segment_margin import YEAR_HEADER, row_amounts
 from finrag.answering.statement_lookup import SCALES, UNITS, column_date
+from finrag.core.models import Block
 from finrag.retrieval.context import complete_cited_blocks
 
 REQUEST = re.compile(
@@ -130,7 +134,37 @@ def rate_sources(tables, years, scope):
     return selected
 
 
-def verified_revenue_growth(data, context, catalog, read_blocks):
+def published_revenue_tables(store, request, filings, label, evidence):
+    """Read bounded published windows when admitted excerpts lack the comparison base."""
+    tables, pins = [], {}
+    next_id = max((int(item["citation"][1:]) for item in evidence
+                   if re.fullmatch(r"E\d+", item["citation"])), default=0)
+    for filing in sorted(filings.values(), key=lambda f: (f.fiscal_year, f.id)):
+        publication = store.publication(filing.id)
+        if not publication:
+            return [], {}
+        blocks = {
+            block.ordinal: block for row in store.source_segment_blocks(filing.id, label)
+            if (block := Block.model_validate(row["payload"])).document_id == filing.id
+        }
+        for ordinal, block in blocks.items():
+            if block.kind != "table" or block.section not in {"Item 8", "Item 15"} or len(block.text) > 16000:
+                continue
+            preceding = blocks.get(ordinal - 1)
+            caption = preceding if preceding and preceding.section == block.section else None
+            cite = f"E{next_id + len(pins) + 1}"
+            if parsed := table_values(block, caption.text if caption else "", filing, label, cite):
+                tables.append(parsed)
+                parts = (caption, block) if caption else (block,)
+                pins[cite] = PresentationCitation(
+                    document_id=filing.id, document_hash=filing.sha256, publication_id=publication["signature"],
+                    chunk_id=block.id, spans=[PresentationSpan(block_id=b.id, start=b.start, end=b.end) for b in parts],
+                )
+    admitted = rehydrate_citations(pins, request, store) if pins else None
+    return (tables, admitted) if admitted else ([], {})
+
+
+def verified_revenue_growth(data, context, catalog, read_blocks, store=None):
     question = data["inputs"]["original_question"].strip()
     if not REQUEST.fullmatch(question):
         return None
@@ -140,6 +174,16 @@ def verified_revenue_growth(data, context, catalog, read_blocks):
     scope = (intent.get("business_scope") or "").strip()
     years = sorted(set(intent.get("fact_years") or []))
     revenue_metric = MEASURES[0][0]
+    label = business_label(scope)
+    metric_aliases = {label, *(name for name, translated in BUSINESS_TRANSLATIONS.items() if translated == label)}
+
+    def is_revenue(metric):
+        metric = metric.strip()
+        if revenue_metric.fullmatch(metric):
+            return True
+        return any(revenue_metric.fullmatch(metric[len(alias):].strip())
+                   for alias in metric_aliases if alias and metric.casefold().startswith(alias.casefold()))
+
     if (
         len(tickers) != 1
         or not 2 <= len(years) <= 4
@@ -148,9 +192,11 @@ def verified_revenue_growth(data, context, catalog, read_blocks):
         or not focus
         or focus.tickers != tickers
         or set(focus.fact_years) != set(years)
-        or (focus.business_scope or "").strip().casefold() != scope.casefold()
-        or not revenue_metric.fullmatch((focus.metric or "").strip())
-        or not GROWTH_METRIC.fullmatch((intent.get("metric") or "").strip())
+        or not label
+        or business_label(focus.business_scope or "").casefold() != label.casefold()
+        or not is_revenue(focus.metric or "")
+        or not (GROWTH_METRIC.fullmatch((intent.get("metric") or "").strip())
+                or is_revenue(intent.get("metric") or ""))
         or context.latest_focus_turn_id not in intent.get("history_source_turn_ids", [])
         or intent.get("comparison_source_turn_id")
         or context.pending_clarification
@@ -165,10 +211,8 @@ def verified_revenue_growth(data, context, catalog, read_blocks):
     ]
     if len(quantitative) != 1 or len(quantitative) + len(cause) != len(needs):
         return None
-    base_label = re.sub(r"(?:业务|终端市场|产品线)$", "", scope).strip()
-    if not base_label:
-        return None
-    label = BUSINESS_TRANSLATIONS.get(base_label, base_label)
+    prior = next((turn.question for turn in context.recent_users if turn.turn_id == context.latest_focus_turn_id), "")
+    requested_basis = f"{prior}\n{question}" if prior else scope
     reports = set(plan["companies"][0]["report_years"])
     eligible = {
         f.id: f
@@ -193,9 +237,26 @@ def verified_revenue_growth(data, context, catalog, read_blocks):
             caption = preceding.text if preceding and preceding.section == block.section else ""
             if table := table_values(block, caption, eligible[block.document_id], label, citation):
                 candidates.append(table)
-    if not (selected := rate_sources(candidates, years, scope)):
+    if selected := rate_sources(candidates, years, requested_basis):
+        return calculate_growth(data, tickers[0], label, quantitative[0], cause, selected)
+    if store is None or not 1 <= len(eligible) <= 8:
         return None
-    return calculate_growth(data, tickers[0], scope, quantitative[0], cause, selected)
+    request = Request(
+        question=question, as_of=plan["as_of"], confirmed_context=data["inputs"].get("confirmed_context"),
+    )
+    extra, admitted = published_revenue_tables(store, request, eligible, label, data["runtime_evidence"])
+    if not (selected := rate_sources([*candidates, *extra], years, requested_basis)):
+        return None
+    needed = {table.citation for table in selected.values()}
+    additions = [{"citation": key, **item} for key, item in admitted.items() if key in needed]
+    result = calculate_growth(
+        {**data, "runtime_evidence": [*data["runtime_evidence"], *additions]},
+        tickers[0], label, quantitative[0], cause, selected,
+    )
+    if result:
+        data["runtime_evidence"].extend(additions)
+        result["arithmetic_audit"]["published_statement_citations"] = [item["citation"] for item in additions]
+    return result
 
 
 def calculate_growth(data, ticker, scope, need_id, omitted, selected):

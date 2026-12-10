@@ -22,13 +22,19 @@ from finrag.agent.conversation_baselines import references_pending_option
 from finrag.agent.conversation_cutoff import CutoffDecision, resolve_cutoff
 from finrag.agent.conversation_layers import HistoryDecision, apply_baseline_mutation, registry_for
 from finrag.agent.conversation_planning import (
+    ConversationPlan,
     ConversationPlanningContext,
     build_planning_context,
     observed_report_ids,
 )
 from finrag.agent.customer_disclosure import customer_end_use, customer_use_request
 from finrag.agent.filing_period import period_end_answer, period_question
-from finrag.agent.inventory_followup import inventory_quarter_boundary, quarter_question
+from finrag.agent.inventory_followup import (
+    bridge_question,
+    inventory_bridge_followup,
+    inventory_quarter_boundary,
+    quarter_question,
+)
 from finrag.agent.market_share import market_share_boundary, proposed_denominator
 from finrag.agent.pinned_business_table import pinned_table_question, reuse_pinned_business_table
 from finrag.agent.planner import Contract, Plan, PlanRejected, Request
@@ -109,6 +115,8 @@ class PreparedTurn:
     cutoff: CutoffDecision | None = None
     recent_turns: tuple[ConversationTurn, ...] = ()
     baseline_registry: BaselineRegistry | None = None
+    explanation_only: bool = False
+    supervisor_resolution: ConversationPlan | None = None
 
 
 def prepare_research_turn(
@@ -761,6 +769,8 @@ class ExistingTurnExecutor:
         trace.data["config"] = self.config.model_dump(mode="json")
         if self.history_recovery:
             trace.data["conversation_memory_policy"] = self.history_recovery.mode
+        if prepared.explanation_only:
+            return self._execute_graph(prepared, turn, trace, control)
         cutoff = prepared.cutoff
         if self.baseline_selection and not (cutoff and cutoff.needs_clarification):
             request = prepared.request.model_copy(update={"as_of": cutoff.effective}) if cutoff else prepared.request
@@ -786,9 +796,18 @@ class ExistingTurnExecutor:
                     }
                 finish(trace, control, {"outcome": result.outcome}, [])
                 return result
+        if cutoff and (cutoff.needs_clarification or cutoff.effective != cutoff.original):
+            return self._execute_graph(prepared, turn, trace, control)
         if (
-            (cutoff and (cutoff.needs_clarification or cutoff.effective != cutoff.original))
-            or (self.history_recovery and self.history_recovery.applies(prepared.request.question))
+            self.config.presentation_reuse and self.config.group_scope_planning
+            and prepared.comparison_reuse
+            and (result := self._reuse_comparison(prepared, trace, control))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
+            (self.history_recovery and self.history_recovery.applies(prepared.request.question))
             or (self.baseline_selection and self.baseline_selection.applies(
                 prepared.request, prepared.planning_context
             ))
@@ -817,11 +836,8 @@ class ExistingTurnExecutor:
 
         if (
             self.config.presentation_reuse and self.config.group_scope_planning
-            and (
-                prepared.comparison_reuse
-                or (self.config.verified_temporary_group_reuse and prepared.presentation_prior is not None
-                    and temporary_group_request(prepared.request.question))
-            )
+            and self.config.verified_temporary_group_reuse and prepared.presentation_prior is not None
+            and temporary_group_request(prepared.request.question)
             and (result := self._reuse_comparison(prepared, trace, control))
         ):
             finish(trace, control, {"outcome": result.outcome}, [])
@@ -884,6 +900,16 @@ class ExistingTurnExecutor:
             return result
 
         if (
+            self.config.presentation_reuse and self.config.verified_inventory_bridge
+            and bridge_question(prepared.request.question)
+            and (result := self._answer_source_bound(
+                prepared, trace, control, "inventory_valuation_bridge", inventory_bridge_followup,
+            ))
+        ):
+            finish(trace, control, {"outcome": result.outcome}, [])
+            return result
+
+        if (
             self.config.presentation_reuse and self.config.verified_inventory_days
             and prepared.presentation_prior is not None and quarter_question(prepared.request.question)
             and (result := self._answer_source_bound(
@@ -928,6 +954,8 @@ class ExistingTurnExecutor:
             disclosure_cutoff=prepared.cutoff,
             conversation_history=self.history_recovery,
             conversation_baselines=self.baseline_selection,
+            explanation_only=prepared.explanation_only,
+            supervisor_resolution=prepared.supervisor_resolution,
             finalize=False,
         )
         finish(trace, control, final, transitions)

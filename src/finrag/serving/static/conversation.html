@@ -24,6 +24,7 @@
 </section>
 <section id="turn-trace" class="trace-panel"><div class="panel-heading"><h2>本轮执行 Trace</h2><span id="turn-summary" class="mono subtle">—</span></div>
 <div id="turn-picker" class="turn-picker"></div>
+<div id="worker-flow" class="worker-flow" aria-label="本轮任务分派" hidden></div>
 <div class="trace-playback"><button id="step-back" aria-label="上一步">←</button><button id="play-trace">回放</button><button id="step-next" aria-label="下一步">→</button><span id="step-position" class="hint">实际记录 · 不触发执行</span></div>
 <div id="step-list" class="step-list"></div>
 <div class="step-detail"><div class="step-heading"><h3 id="step-name">选择一个步骤</h3><span id="step-duration" class="mono subtle"></span></div><p id="step-description" class="subtle">执行后可查看每一步的输入、输出、状态和代码位置。</p><div id="step-tabs" class="tabs"></div><div id="step-body"></div></div>

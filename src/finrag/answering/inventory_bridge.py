@@ -19,9 +19,12 @@ ATTRIBUTION_REQUEST = re.compile(
     r"(?:都|全部)(?:算(?:作|成)?|归因于|归给)(?:是)?需求(?:变好|转好|改善|回升|增长)(?:了)?"
     r"(?:[，,\s]*(?:可以吗|行吗|对吗))?[？?。]?"
 )
-GROSS_AMOUNT = re.compile(r"(?:合并)?毛利(?:金额|额)?|(?:consolidated )?gross (?:profit|margin amount)", re.IGNORECASE)
+GROSS_AMOUNT = re.compile(
+    r"(?:合并)?毛利(?:金额|额|润)?|(?:consolidated )?gross (?:profit|margin amount)|gross_profit",
+    re.IGNORECASE,
+)
 CONSOLIDATED = re.compile(
-    r"(?:公司(?:整体|合并)(?:口径|[（(]合并口径[）)])?|合并(?:口径)?|consolidated)",
+    r"(?:公司(?:整体|合并)(?:口径|[（(]合并(?:口径|报表)?[）)])?|合并(?:口径|报表)?|consolidated)",
     re.IGNORECASE,
 )
 EFFECT = re.compile(r"provision to write down inventor(?:y|ies) to (?:nrv|net realizable value)", re.IGNORECASE)

@@ -25,6 +25,7 @@ PARTS = ("Logistics", "Services")
         ("这两块合起来赚多少，先用 FY24 原报表的数做基准。", False),
         ("这两块合起来赚多少，先用 FY24 重述后的数做基准，然后换一个公司。", False),
         ("这两块合计净利润，先用 FY24 重述后的数做基准。", False),
+        ("How much did those two segments earn combined, use restated FY2024 as the baseline.", True),
     ],
 )
 def test_baseline_activation_requires_a_literal_explicit_restatement_definition(text, valid):
@@ -124,7 +125,7 @@ def test_temporary_group_amount_and_restatement_comparison_leave_baseline_unset(
             "question": initial_question,
             "tickers": ["NOVA"],
             "fact_years": [2025],
-            "business_scope": "Logistics and Services",
+            "business_scope": "Logistics and Services two operating segments, reported separately",
             "metric": "收入",
         },
         presentation={

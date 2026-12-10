@@ -3,6 +3,7 @@
 import argparse
 import json
 import signal
+from datetime import date
 from pathlib import Path
 from threading import Event
 
@@ -35,6 +36,13 @@ def main():
     a = sub.add_parser("segment-metadata", help="refresh business names from a published filing")
     a.add_argument("--document-id", required=True)
     a.add_argument("--html", type=Path, required=True)
+    a = sub.add_parser("financial-backfill", help="publish verified annual facts from local filings")
+    a.add_argument("--document-id", action="append", help="published filing ID; repeat to select several")
+    a.add_argument("--archive", type=Path, default=ROOT / "data/raw")
+    a = sub.add_parser("financial-query", help="execute a typed financial tool call without a model")
+    a.add_argument("--task", type=Path, required=True, help="JSON tool call")
+    a.add_argument("--as-of", type=date.fromisoformat, required=True)
+    a.add_argument("--report-id", action="append", default=[])
     a = sub.add_parser("query")
     a.add_argument("question")
     a.add_argument("--as-of", required=True)
@@ -55,9 +63,11 @@ def main():
         "--conversation-memory", choices=("window", "summary"),
         help="attach an experimental memory policy to live conversation turns",
     )
+    a.add_argument("--financial-workflow", choices=("tools", "supervisor"),
+                   help="enable an opt-in financial workflow for live conversations")
     args = p.parse_args()
-    if args.command == "serve" and args.conversation_memory and not args.conversation_live:
-        p.error("--conversation-memory requires --conversation-live")
+    if args.command == "serve" and (args.conversation_memory or args.financial_workflow) and not args.conversation_live:
+        p.error("conversation memory and financial workflows require --conversation-live")
     try:
         if args.command == "conversation-db":
             from finrag.serving.conversation_api import LIVE_SCHEMA
@@ -90,7 +100,8 @@ def main():
                 dsn = settings().database_url.get_secret_value()
                 factory = (
                     live_factory(dsn, ROOT / "logs/conversations/live", cfg,
-                                 memory_policy=args.conversation_memory)
+                                 memory_policy=args.conversation_memory,
+                                 financial_workflow=args.financial_workflow)
                     if args.conversation_live
                     else offline_factory(dsn, ROOT / "logs/conversations")
                 )
@@ -129,7 +140,33 @@ def main():
             acquire(ROOT, settings().sec_user_agent, refresh_manifest=args.refresh_manifest)
             return
         with resources(cfg, models=args.command == "ingest") as (store, _llm, embedder, _ce):
-            if args.command == "init":
+            if args.command == "financial-backfill":
+                from finrag.financial.store import publish_facts
+
+                published = []
+                with store.connection.transaction():
+                    catalog = store.catalog()
+                    for ident in args.document_id or sorted(catalog.by_id):
+                        filing = catalog.by_id[ident]
+                        path = (args.archive / f"{filing.id}.html").resolve()
+                        if not path.is_relative_to(args.archive.resolve()):
+                            raise ValueError("financial_archive_path")
+                        with path.open("rb") as source:
+                            raw = source.read(cfg.max_raw_bytes + 1)
+                        if len(raw) > cfg.max_raw_bytes:
+                            raise ValueError("financial_archive_limit")
+                        count = publish_facts(store, filing, raw, catalog)
+                        published.append({"document_id": filing.id, "financial_facts": count})
+                for item in published:
+                    print(json.dumps(item), flush=True)
+            elif args.command == "financial-query":
+                from finrag.financial.store import read_facts
+                from finrag.financial.tools import ToolCall, execute_tool
+
+                task = ToolCall.model_validate_json(args.task.read_text())
+                facts = read_facts(store, task, args.as_of, args.report_id)
+                print(execute_tool(task, facts, args.as_of, args.report_id).model_dump_json())
+            elif args.command == "init":
                 store.initialize()
             elif args.command == "ann":
                 store.build_ann(args.kind, args.lists)

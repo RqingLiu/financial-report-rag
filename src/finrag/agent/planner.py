@@ -608,6 +608,8 @@ def _plan_with_contract(
     conversation=None,
     repair_guidance="",
     should_cache=None,
+    purpose="query_planning",
+    allow_repair=True,
 ):
     text = (
         request.question
@@ -690,7 +692,7 @@ def _plan_with_contract(
         check_control()
         if attempt:
             claim_repair("planner")
-        result = llm.generate(messages, max_tokens=4096, json_object=True, purpose="query_planning")
+        result = llm.generate(messages, max_tokens=4096, json_object=True, purpose=purpose)
         if result["finish_reason"] != "stop":
             raise PlanRejected("planner_response_truncated")
         try:
@@ -705,7 +707,7 @@ def _plan_with_contract(
                 raise PlanRejected("planner_schema_invalid: " + json.dumps(fields)) from None
             plan = check(plan) or plan
         except PlanRejected as exc:
-            if attempt == 1:
+            if attempt == 1 or not allow_repair:
                 raise
             repairs += 1
             messages = [

@@ -1,0 +1,27 @@
+# Implementation tasks
+
+- [x] T01 Define F01–F06, scope the metric catalog and freeze the A/B/C comparison.
+- [x] T02 Implement the Inline XBRL source verifier and financial fact model. Check annual context, unit, scale, issuer, accession, comparative periods and amendments against existing filings.
+- [x] T03 Add trusted fact publication, read-only lookup, exact formula execution and verification of arithmetic and provenance.
+- [x] T04 Wire the data tools into B and the parent graph into C. Verify typed routing, trace fields, mixed outcomes, historical isolation and one conversation commit. Continue using the established clarification path for unresolved scope.
+- [x] T05 Run provider-free A/B/C tests with existing sources, fixed mixed questions and history. Measure local numeric-only cost and latency with explicit denominators and concurrent requests.
+- [x] T06 Update bilingual README and architecture/evaluation documentation. Keep the production and independent quality gates explicit.
+- [x] T07 Run a newly authorized paired live acceptance on fresh mixed and multi-turn requests. Report all five answer dimensions, numeric checks, costs and latency for both arms.
+- [x] T08 Enforce explanation ownership at planning and join. Replay the two recorded mixed turns offline and test incomplete receipts, cross-issuer citations and missing required explanations.
+- [x] T09 Add typed pre-dispatch planning, state and trace ownership to C. Verify supported natural wording, scoped issuer recovery, and safe fallback.
+- [x] T10 Audit all 49 development turns and two controls plus independent route probes. Compare per-stage outcomes and publish verified comparative facts as a new extractor version.
+- [x] T11 Run matched live scoring within an authorized ledger cap and measure token usage and end-to-end latency against the quality gates. The [39 same-version pairs](../../docs/evaluation.md#completed-frozen-supervisor-comparison) showed lower median latency and lower answer quality with C. The promotion gate remains open.
+- [x] T12 Regress bounded source recovery, admitted accounting comparisons, and cited monetary scale conversion on the saved failures without new calls.
+- [x] T13 Centralize Data receipt validation and Research instruction assignment in the Supervisor, and preserve audited operands and display units.
+- [x] T14 Repair source-bound formula follow-ups and verified baseline capture across both worker output formats.
+- [x] T15 Replay the targeted failure chains offline and compare frozen rubric scores, question boundaries and provider estimates. [14 saved B/C receipts](../../docs/evaluation.md#offline-worker-contract-and-baseline-regression).
+- [x] T16 Schedule independent tasks concurrently and retain the ordered route for receipt-dependent research.
+- [x] T17 Replay matching offline branches, inject timeouts and compare result integrity, ordering and elapsed time. [Offline comparison](../../docs/evaluation.md#offline-supervisor-scheduling-comparison).
+- [x] T18 Add a typed inventory-days request, wire it into Data, and reuse it for the scoped Research branch regardless of need count.
+- [x] T19 Replay both saved failures and the quarterly follow-up, check independent wording and source boundaries, and record the model decision. [Regression results](../../docs/evaluation.md#inventory-days-tool-regression).
+- [x] T20 Implement Supervisor model planning, scoped task/receipt validation and reused Research plans. Verify independent, dependent and refused requests offline.
+- [x] T21 Verify bounded Data tool selection, role-specific trace fields and frontend graph parity. Compare each role against its existing control with matched inputs.
+- [x] T22 Run and review a bounded live pilot, repair regressions, then evaluate the complete frozen cohorts using the same rubric and shared USD 3 cap. The completed 63-pair rerun and separate six-pair holdout cleared all five dimensions in C.
+- [x] T23 Record the verified architecture and measurements in the bilingual README, review production boundaries and staged public files, and publish the opt-in workflow with its evaluated configuration.
+- [x] T24 Replay scope and disclosure boundaries from real failures, then verify the repair on fresh chronological requests without changing the frozen thresholds. The 30-pair retest used the original rubric and separate reference review.
+- [x] T25 Repair the handoff for same-filing annual amounts and their explanatory requests. A saved mixed trace, a second issuer in the PostgreSQL-backed service and fault tests verify the direction, source pins, cutoff and partial delivery without provider calls.

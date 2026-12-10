@@ -1,7 +1,7 @@
 import pytest
 from test_planning import filing
 
-from finrag.agent.conversation_planning import ConversationPlanningContext
+from finrag.agent.conversation_planning import ConversationPlanningContext, PriorUserTurn
 from finrag.agent.planner import Catalog
 from finrag.answering.revenue_growth import verified_revenue_growth
 from finrag.core.models import Block
@@ -110,6 +110,22 @@ def test_rates_use_same_table_pairs_and_only_answer_requested_direction():
     assert "FY2023 comparison base was 100 [E1]" in result["answer"]
     assert result["structured_answer"]["omitted_needs"] == ["n2"]
     assert [row["citations"] for row in result["arithmetic_audit"]["results"]] == [["E1"], ["E2"]]
+
+
+@pytest.mark.parametrize("phrase", ("Commercial revenue", "Commercial reportable segment revenue"))
+def test_user_basis_controls_which_table_can_supply_growth(phrase):
+    data, context, catalog, read = request()
+    context.latest_focus.business_scope = "Commercial segment"
+    context.latest_focus.metric = "Commercial revenue"
+    context.recent_users = [PriorUserTurn(turn_id="prior", question=f"Show {phrase}.")]
+    data["conversation_resolution"]["intent"].update(
+        business_scope="Commercial business segment", metric="Commercial revenue",
+    )
+    result = verified_revenue_growth(data, context, catalog, read)
+    if "reportable segment" in phrase:
+        assert result is None
+    else:
+        assert "20.00%" in result["answer"]
 
 
 @pytest.mark.parametrize("corrupt", ["overlap", "date", "basis", "zero", "units"])

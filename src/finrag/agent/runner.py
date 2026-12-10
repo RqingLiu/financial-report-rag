@@ -32,13 +32,17 @@ def execute(
     disclosure_cutoff=None,
     conversation_history=None,
     conversation_baselines=None,
+    explanation_only=False,
+    supervisor_resolution=None,
     finalize=True,
 ):
+    if explanation_only and prepared_plan is None and supervisor_resolution is None:
+        raise ValueError("explanation_requires_trusted_plan")
     if config.engine == "sequential":
         if (
             conversation_planning is not None or prepared_plan is not None
             or disclosure_cutoff is not None or conversation_history is not None
-            or conversation_baselines is not None or not finalize
+            or conversation_baselines is not None or supervisor_resolution is not None or not finalize
         ):
             raise ValueError("conversation_handoff_requires_graph_engine")
         from finrag.agent.reference import execute as sequential
@@ -94,11 +98,15 @@ def execute(
     )
     if prepared_plan is not None and conversation_planning is not None:
         raise ValueError("conversation_planning_cannot_bypass_validation")
+    if supervisor_resolution is not None and conversation_planning is None:
+        raise ValueError("supervisor_resolution_requires_conversation_context")
     ctx.prepared_plan = prepared_plan
+    ctx.supervisor_resolution = supervisor_resolution
     ctx.conversation_planning = conversation_planning
     ctx.conversation_cutoff = cutoff
     ctx.conversation_history = conversation_history
     ctx.conversation_baselines = conversation_baselines
+    ctx.explanation_only = explanation_only
     if cutoff is not None:
         data["conversation_cutoff"] = cutoff.trace()
         data["inputs"].update(

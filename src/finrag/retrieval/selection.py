@@ -8,6 +8,18 @@ from finrag.retrieval.evidence import candidates_for_rerank, fetch_blocks, selec
 from finrag.retrieval.rerank import grade_candidates
 
 
+def recoverable_candidate(shortlist, grades, events, *, minimum=1):
+    """Prefer the top coarse hit whose only known issue is an invalid source range."""
+    invalid = {
+        issue.get("chunk_id")
+        for batch in events
+        for issue in batch.get("candidate_issues", [])
+        if issue.get("reason") == "rerank_line_range_invalid" and issue.get("direct_evidence_signal")
+        and issue.get("reported_score", 0) >= minimum
+    }
+    return next((h.chunk.id for h in shortlist if h.chunk.id in invalid and h.chunk.id not in grades), None)
+
+
 def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
     shortlist = ranked[: config.pipeline.context_candidate_limit]
     if len(shortlist) > 80 and config.reranker == "crossencoder":
@@ -15,6 +27,7 @@ def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
     blocks = fetch_blocks(shortlist, store)
     grades, priorities = {}, None
     ungraded = set()
+    recovered = None
     with trace.stage(
         "rerank",
         {
@@ -43,6 +56,7 @@ def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
             ungraded = {
                 chunk_id for batch in event for chunk_id in batch.get("ungraded_candidate_ids", [])
             }
+            recovered = recoverable_candidate(shortlist, grades, event, minimum=config.rerank_min_context_grade)
         elif config.reranker == "crossencoder":
             query = json.dumps(
                 {
@@ -64,8 +78,9 @@ def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
             "event": event,
             "scores": priorities if priorities is not None else grades,
             **({"ungraded_candidates": len(ungraded)} if ungraded else {}),
+            **({"range_recovery_candidate": recovered} if recovered else {}),
         }
-    shortlist = [h for h in shortlist if h.chunk.id in grades or h.chunk.id in ungraded]
+    shortlist = [h for h in shortlist if h.chunk.id in grades or h.chunk.id in ungraded or h.chunk.id == recovered]
     with trace.stage(
         "context_build",
         {
@@ -88,6 +103,7 @@ def select_context(data, plan, ranked, store, catalog, config, llm, ce, trace):
             max_items=config.max_context_items,
             min_grade=config.rerank_min_context_grade,
             ungraded_ids=ungraded,
+            recovered_id=recovered,
         )
         stage["outputs"] = {**metadata, "evidence": evidence}
     return selected, texts, evidence, metadata

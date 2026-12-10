@@ -140,6 +140,7 @@ def select_reranked(
     max_items=30,
     min_grade=1,
     ungraded_ids=frozenset(),
+    recovered_id=None,
 ):
     original_order = {h.chunk.id: i for i, h in enumerate(hits)}
     remaining = []
@@ -149,7 +150,7 @@ def select_reranked(
         if priority_scores is not None:
             remaining.append(hit)
             continue
-        if parent_id in ungraded_ids and parent_id not in grades:
+        if parent_id == recovered_id or (parent_id in ungraded_ids and parent_id not in grades):
             remaining.append(hit)
             continue
         grade = grades[parent_id]["s"]
@@ -170,7 +171,9 @@ def select_reranked(
                 return (-priority_scores[hit.chunk.id], 0, original_order[hit.chunk.id])
             grade = grades.get(hit.chunk.id)
             if grade is None:
-                return (0, 0, original_order[hit.chunk.id])
+                # Keep validated direct evidence first. The intact source passage
+                # competes ahead of generic topical context, with no fabricated grade.
+                return (-2.5 if hit.chunk.id == recovered_id else 0, 0, original_order[hit.chunk.id])
             novelty = (
                 sum(1 / (1 + need_counts[n]) for n in grade["n"]) if balanced else len(grade["n"])
             )
@@ -180,11 +183,13 @@ def select_reranked(
         parent = remaining.pop(0)
         grade = grades.get(parent.chunk.id)
         if parent.chunk.id not in prepared:
-            prepared[parent.chunk.id] = (
-                compact_source(parent, grade, blocks, filings[parent.chunk.document_id])
-                if compact and grade is not None
-                else assemble(parent, store, filings[parent.chunk.document_id], config)
-            )
+            filing = filings[parent.chunk.document_id]
+            if parent.chunk.id == recovered_id:
+                prepared[parent.chunk.id] = parent, parent.chunk.embedding_text
+            elif compact and grade is not None:
+                prepared[parent.chunk.id] = compact_source(parent, grade, blocks, filing)
+            else:
+                prepared[parent.chunk.id] = assemble(parent, store, filing, config)
         option = prepared[parent.chunk.id]
         if option is None:
             decisions.append({"parent_chunk_id": parent.chunk.id, "decision": "no_selected_lines"})
@@ -214,7 +219,9 @@ def select_reranked(
                 need_counts[n] += 1
         for span in spans:
             sources.setdefault(span["block_id"], []).append((span["start"], span["end"]))
-        admission = {"selection_method": "coarse_budget_fallback"}
+        admission = {"selection_method": (
+            "intact_source_after_invalid_rerank_range" if parent.chunk.id == recovered_id else "coarse_budget_fallback"
+        )}
         if priority_scores is not None:
             admission = {"priority_score": priority_scores[parent.chunk.id]}
         elif grade is not None:

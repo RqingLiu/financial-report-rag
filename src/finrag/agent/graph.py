@@ -117,13 +117,15 @@ def wrap(name, function):
 def after_plan(state: RunState, runtime: Runtime[RunContext]):
     if state.get("error") or not state.get("plan") or state["plan"].action != "retrieve":
         return END
-    return "regroup" if runtime.context.config.regroup else "retrieve"
+    ctx = runtime.context
+    return "regroup" if ctx.config.regroup and not ctx.explanation_only else "retrieve"
 
 
 def after_gate(state: RunState, runtime: Runtime[RunContext]):
     if state.get("error") or not state.get("evidence") or not runtime.context.do_generate:
         return END
-    return "calculate" if runtime.context.config.calculation_tool else "answer"
+    ctx = runtime.context
+    return "calculate" if ctx.config.calculation_tool and not ctx.explanation_only else "answer"
 
 
 FUNCTIONS = {

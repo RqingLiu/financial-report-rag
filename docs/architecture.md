@@ -1,6 +1,6 @@
 # Architecture and implementation map
 
-The default query engine is a bounded LangGraph StateGraph (`agent/graph.py`) with request-local typed business state and dependency context. `serving/runtime.py` adapts the existing CLI/API contract. A planner is still one bounded model operation, not an autonomous subagent. PostgreSQL stores sources and retrieval indexes. Deep Agents, subagents and persistent checkpoints are not used.
+The default query engine is a bounded LangGraph StateGraph (`agent/graph.py`) with request-local typed business state and dependency context. `serving/runtime.py` adapts the existing CLI/API contract. The default planner is a bounded model operation. PostgreSQL stores sources, retrieval indexes and conversation history. The opt-in financial candidate adds a Supervisor graph and a verified facts layer.
 
 For the exact node/edge definitions and how `runner.py`, `graph.py` and `nodes.py` connect to retrieval, see the [workflow code guide](repository-layout.md#langgraph节点边与模块怎么串起来).
 
@@ -62,6 +62,66 @@ flowchart TB
 
 `cl100k_base` counts are a budget proxy, not the providers' billing tokenizer. Default retrieval is dense multi-query plus LLM reranking; retired rule-based hybrid controls have been removed from the source tree.
 
+## Financial tool and Supervisor candidates
+
+| Mode | Execution |
+| --- | --- |
+| A · existing | Keep the current conversational research executor. Use the frozen configuration when comparing with the earlier development runs. |
+| B · `--financial-workflow tools` | Use the current executor with a typed Data tool for recognized consolidated annual requests. For mixed requests, pass the original question to the existing research path and join the verified financial result. |
+| C · `--financial-workflow supervisor` | Use a model-backed Supervisor and the same source-backed tools. The Supervisor plans, validates assignments, schedules the workers, and delivers their verified results. |
+
+All modes use the same conversation repository, filing sources, retrieval settings and request limits. The Supervisor uses the existing conversational planning model with versioned financial instructions. It interprets the current request and eligible history, then proposes a validated research plan and optional Data assignment. A verified direct calculation can skip planning. Existing clarification, disclosure-date and saved-basis paths retain ownership of their session updates. [Supervisor graph](../src/finrag/financial/workflow.py) · [Planning and task contract](../src/finrag/financial/supervisor_skill.py).
+
+```mermaid
+flowchart TD
+    U[Request and session scope] --> P[Supervisor plan and validation]
+    P --> S[Supervisor dispatch]
+    S --> D[Data Agent]
+    S --> R[Research Agent]
+    D --> V[Supervisor reviews Data receipt]
+    V -->|Research depends on Data| R
+    V --> J[Supervisor joins scheduled receipts]
+    R --> J
+    J --> F[Response and session commit]
+```
+
+For independent assignments, Data and Research start together and the Supervisor joins their results. For dependent assignments, the Data receipt is reviewed before Research starts. The dispatch trace records task IDs, covered need IDs and dependencies.
+
+| Node | Reads | Writes |
+| --- | --- | --- |
+| `plan` | Current turn, confirmed scope, cutoff, eligible history, filing catalog and available tools | Validated plan with Data-covered need IDs, optional Research needs and the basis for routing. |
+| `dispatch` | `SupervisorPlan` and eligible filing catalog | Route, serial or parallel schedule, dependency fields, and any fully scoped independent Research instruction. |
+| `data` | Task ID, typed tool, targets and scope; when needed, the quoted objective and two verified operations | Validated operation and receipt with Decimal results, source operands, gaps or dependency error. |
+| `review_data` | Plan and Data receipt | Supervisor checks the receipt against the assignment, records the verified result, and prepares a scoped Research plan when an explanation is still required. A missing indexed fact can use the existing RAG fallback. An unverified inventory-days calculation reports insufficient evidence. |
+| `research` | Task ID, scoped questions, authorized companies, dates and source limits; verified Data scope if needed | Findings keyed by need ID, evidence references, limits and outcome. The existing RAG graph runs the validated plan. |
+| `join` | Verified Data receipt, Research result and evidence, required outputs | One `TurnResult` and delivery audit. Join checks citation scope and coverage per required explanation and renders each financial result once. |
+
+State is local to a turn. Clients, catalog objects and shared execution limits live in runtime. The existing conversation coordinator commits the final result and history once. A USD-billion follow-up can bind the previous verified lookup and re-read only its pinned filing for deterministic conversion. Ordinary research retains its model contract. [State and graph](../src/finrag/financial/workflow.py) · [Scope and memory](../src/finrag/agent/conversation.py).
+
+An independent disclosure objective has its issuer, report year and topic determined from the request and eligible filings before Data starts. For example, a request can ask for annual revenue and separately ask what the annual report discloses about an export restriction. The graph fans out to Data and Research, waits for both receipts, and runs Supervisor review and join once. For a result-dependent explanation, the Supervisor first checks the Data receipt. The Research worker validates either instruction against the request and filing catalog. Scoped research uses the existing retrieval and ranking settings and skips the RAG calculation node. Unbound or compound requests retain the existing ordered route. [Explanation contract](../src/finrag/financial/explanation.py) · [Planner and answer input](../src/finrag/agent/nodes.py).
+
+The Supervisor charges the parallel Data read to the parent budget before fan-out. Its isolated connection is read-only and shares the parent deadline and cancellation signal. A Data assignment with two compatible tool options can call its own bounded selector before database execution. It can select one offered tool or abstain. That path stays serial under the current shared provider control. SQL, source eligibility, formulas, Decimal calculations and display units are handled by code. Each Worker returns to the Supervisor. A local timeout can leave a cited partial answer from the other branch. [Data tool selection](../src/finrag/financial/data_agent.py) · [Offline scheduling](evaluation.md#offline-supervisor-scheduling-comparison).
+
+In the course's terminology, `join` covers Diagnosis and delivery review. `review_data` verifies calculations and eligible sources. `join` checks citations, company scope and duplicate figures. For a partly delivered explanation with valid citations, the Supervisor can make one bounded semantic check of whether the stated gaps are required by the user. The review can resolve a coverage flag. It has no authority to add claims or clear a citation-scope conflict. The existing RAG generation and Data renderer write the response.
+
+When a single annual lookup also asks why that amount changed, Data can include the preceding fiscal year in the same read. It admits the comparison only if both facts use the same published filing and currency and the fiscal periods are consecutive. The response cites the prior comparison column separately from Research's explanation. If the amounts cannot be reconciled, the current amount and supported explanation remain available with the comparison gap shown in the trace. [Data receipts](../src/finrag/financial/tools.py).
+
+Across turns, the session coordinator commits the result once. The next turn receives typed task scope and source references through that coordinator. An inventory calculation accepts either a canonical Data metric or a scoped Research intent, then validates the actual annual dates and units from source. A restated baseline requires the reported segment row and a published source pin. The current topic can change while that baseline remains available. [Accounting follow-ups](../src/finrag/agent/inventory_followup.py) · [Baseline persistence](../src/finrag/agent/comparison_reuse.py).
+
+Context admission can recover one intact source passage when an otherwise direct rerank receipt has an off-by-one line error. The original line selection stays invalid, and the passage still goes through overlap and token checks. Generation verifies adjacent citations before converting explicit USD scales. Join can add a short annual statement comparison when the cited current value matches the Data receipt and both fiscal periods verify. The audit records each operation separately from the draft and preserves unresolved management explanations. [Context admission](../src/finrag/retrieval/selection.py) · [Money-scale verification](../src/finrag/answering/money_scale.py) · [Explanation join checks](../src/finrag/financial/explanation.py).
+
+The trusted backfill verifies the source hash and Inline XBRL contexts. Version `annual-facts-v2` also admits comparative annual periods when their consolidated tagged annual contexts form a consecutive chain from the known reporting year. The source pin and disclosure date belong to the filing carrying the comparative value. The read path uses a read-only transaction and parameterized filters on cutoff, issuer, metric, fact FY and explicit report ID. Conflicting eligible amounts and unsupported bases produce explicit gaps. The Data tool uses validated operands and Decimal to return facts and derived results with source anchors. Run the backfill before selecting C on an existing database. [Facts](../src/finrag/financial/facts.py) · [Storage](../src/finrag/financial/store.py).
+
+Start from a published corpus. The backfill and pilot use local data and fixed research receipts. The live conversation command may use providers for research turns.
+
+```bash
+python -m finrag.serving.cli financial-backfill
+python -m finrag.evaluation financial-workers --config configs/conversation-memory-evaluation.json --output /tmp/financial-workers.json
+python -m finrag.serving.cli --config configs/conversation-memory-evaluation.json serve --conversation-live --financial-workflow supervisor --port 8002
+```
+
+[Spec and tasks](../specs/017-financial-workers/spec.md) · [Offline comparison](evaluation.md#financial-tool-and-supervisor-pilot).
+
 The optional `pipeline.compact_planner_payload` setting omits JSON Schema titles and uses compact JSON in both single-turn and conversation planning. It preserves request fields, catalog selection, history, schema constraints, and the existing planner repair limit. Its prompt version and cache keys are separate. The default uses the original encoding.
 
 `compact_answer_payload` is an opt-in downstream layout. The answer and worksheet models receive the same answer needs, source text, citation IDs, report metadata and constraints. Retrieval jobs, source URLs and internal chunk offsets remain in serving state and traces. Context selection and worksheet result admission keep the existing envelope. The actual serialized model input is still checked against the configured cap. The generation trace records the layout version.
@@ -70,7 +130,9 @@ The optional `verified_segment_change` setting can answer an inherited two-year 
 
 The optional `verified_inventory_bridge` setting reconciles a signed inventory write-down table with consolidated gross-profit amounts from the same annual report. It verifies the management discussion and statement scales independently, cites the previously admitted source blocks, and renders the Decimal calculation. A demand attribution follow-up can report the unallocated remainder and cited factors.
 
-The optional `verified_inventory_days` setting computes annual inventory days after an ending-inventory comparison. The answer node verifies dated consolidated statements, overlapping balances, comparable units and the actual length of each fiscal year. It uses Decimal and keeps the original source citations. With `presentation_reuse` enabled, an immediate annual-only follow-up can reuse those citations to explain why the annual calculation cannot identify a quarterly turning point.
+With `verified_inventory_days` enabled, the Supervisor can send a single consolidated annual inventory-days task to Data. The typed request carries ticker, consecutive fact years, disclosure cutoff, formula ID and the source turn when scope comes from a verified inventory comparison. Data uses a bounded, parameterized PostgreSQL lookup of published statement blocks. The shared calculator validates dated inventory and cost-of-sales rows, overlapping comparative values and consistent units. It calculates with Decimal and the actual interval between fiscal year ends. The Supervisor checks the returned scope and passes on the source citations and operand audit. An unresolved filing amendment, conflicting restatement, or missing operand leaves the result unverified.
+
+The Research path can apply the same calculation to its admitted evidence. The user's objective and verified scope select the tool. The number of planner evidence needs has no effect on that decision. Data uses code for source validation, formula selection within the tool, and arithmetic. Language models belong at the planning boundary for intent and scope that require interpretation, or in Research for an explanation grounded in filings. With `presentation_reuse` enabled, an immediate annual-only follow-up can reuse the checked citations to explain why the annual figures cannot determine a quarterly turning point.
 
 With `verified_cash_flow_basis` and `presentation_reuse` enabled, a supported cash-flow comparison uses the exact annual cash-flow statement. It reconciles separately reported continuing and discontinued amounts before subtracting cash PPE purchases. An add-row request preserves the prior rows and reports a missing value when the new issuer discloses only combined PPE and intangible purchases. Explicit approval applies to one named row. The branch supports dated columns and calendar-year headers, and falls back for conflicting statements, unverified amendments, or ambiguous consent.
 

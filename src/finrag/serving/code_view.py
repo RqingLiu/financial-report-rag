@@ -9,6 +9,43 @@ from fastapi import HTTPException
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 # One registry serves the node labels, code map and bounded source viewer.
 COMPONENTS = {
+    "financial_plan": [
+        ("financial/workflow.py", "plan_node", "在派发前绑定财年、公司和财务任务"),
+        ("financial/workflow.py", "propose_tasks", "使用模型规划并校验财务与研究任务"),
+        ("financial/supervisor_skill.py", "validate_delegation", "核验模型提出的工具、财年、需求与证据范围"),
+        ("financial/workflow.py", "choose_dispatch", "复用已核实的会话焦点和登记的财务工具"),
+        ("answering/inventory_days.py", "bind_inventory_days", "绑定库存周转天数的公司、财年、截止日和会话来源"),
+    ],
+    "supervisor": [
+        ("financial/workflow.py", "dispatch_node", "根据依赖决定单 Worker、串行或并行"),
+        ("financial/explanation.py", "prepare_independent_disclosure", "在取数前验证独立财报披露任务"),
+        ("financial/workflow.py", "record_route", "记录必需交付项、历史来源和工具入参"),
+    ],
+    "financial_tool_route": [
+        ("financial/workflow.py", "FinancialTurnExecutor", "单 Agent 工具对照和候选图入口"),
+    ],
+    "financial_data": [
+        ("financial/workflow.py", "run_data", "运行限定的财务工具"),
+        ("financial/store.py", "read_facts", "参数化 SQL 和披露截止日过滤"),
+        ("financial/tools.py", "execute_tool", "校验事实并执行 Decimal 公式"),
+        ("financial/tools.py", "comparative_fact", "核对同一份年报的前一年比较列"),
+        ("financial/inventory_turnover.py", "run_inventory_days", "校验已发布报表、定位操作数并计算周转天数"),
+    ],
+    "financial_data_select": [
+        ("financial/data_agent.py", "select_tool", "从已核验的操作候选中选择工具，口径不明确时交还 Supervisor"),
+    ],
+    "financial_review_data": [
+        ("financial/workflow.py", "review_data_node", "Supervisor 核对 Data 回执并决定 Research 是否只解释"),
+        ("financial/tools.py", "valid_receipt", "复核任务、期间、单位和计算结果"),
+        ("financial/workflow.py", "review_inventory_result", "复核库存周转天数回执的公式、口径和来源"),
+    ],
+    "financial_join": [
+        ("financial/workflow.py", "join", "对照用户要求汇合数值与财报解释"),
+        ("financial/workflow.py", "join_node", "交付已核对的结果或说明缺少哪些财务证据"),
+    ],
+    "financial_research": [
+        ("financial/workflow.py", "run_research", "把解释任务交给已有财报研究链路"),
+    ],
     "resource_setup": [
         ("serving/runtime.py", "query", "图外资源初始化、清理和失败终态"),
         ("serving/resources.py", "resources", "创建并最终关闭数据库及模型客户端"),
@@ -216,6 +253,10 @@ COMPONENTS["customer_disclosure"] = [
 COMPONENTS["inventory_quarter_boundary"] = [
     ("agent/inventory_followup.py", "inventory_quarter_boundary", "复核年度来源并说明无法定位季度拐点"),
     ("answering/inventory_days.py", "inventory_days", "校验接续日期、合并报表口径和营业成本"),
+]
+COMPONENTS["inventory_valuation_bridge"] = [
+    ("agent/inventory_followup.py", "inventory_bridge_followup", "沿用财年与合并口径，核对同一报告的财务来源"),
+    ("answering/inventory_bridge.py", "calculate_bridge", "按净影响、毛利与原表单位计算残差"),
 ]
 COMPONENTS["cash_flow_basis"] = [
     ("agent/cash_flow_followup.py", "cash_flow_followup", "保留逐行核对的自由现金流计算口径"),

@@ -80,7 +80,7 @@ def statement_periods(heading, inline, following):
     return [column_date(cell) for cell in cells]
 
 
-def table_value(text, period_end, labels, *, unit_note=None):
+def statement_series(text, period_end, labels, *, unit_note=None):
     rows = [line.split("|") for line in text.splitlines()]
     headings = [i for i, row in enumerate(rows) if YEAR_HEADER.search(" ".join(row))]
     if len(headings) != 1 or headings[0] + 1 >= len(rows):
@@ -120,10 +120,17 @@ def table_value(text, period_end, labels, *, unit_note=None):
     if not (named_usd or printed_dollar) or (scale[2] and not named_usd):
         return None
     try:
-        amount = numeric(amounts[periods.index(current)])
+        values = {period: numeric(amount) for period, amount in zip(periods, amounts, strict=True)}
     except (ValueError, InvalidOperation):
         return None
-    return amount, SCALES[scale[1].lower()], named_usd, "|".join(row)
+    return values, SCALES[scale[1].lower()], named_usd, "|".join(row)
+
+
+def table_value(text, period_end, labels, *, unit_note=None):
+    if series := statement_series(text, period_end, labels, unit_note=unit_note):
+        values, scale, named_usd, row = series
+        return values[max(values)], scale, named_usd, row
+    return None
 
 
 def titled_statement_values(blocks, filing, labels):

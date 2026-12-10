@@ -65,7 +65,18 @@ def plan(state: RunState, runtime: Runtime[RunContext]):
             validate_plan(
                 result, request, ctx.catalog, ctx.config.pipeline, require_temporal_scope=True
             )
-            event = {"source": "trusted_conversation_handoff", "model_called": False}
+            source = "verified_financial_explanation_handoff" if ctx.explanation_only else "trusted_conversation_handoff"
+            event = {"source": source, "model_called": False}
+        elif ctx.supervisor_resolution is not None and ctx.conversation_planning is not None:
+            from finrag.agent.conversation_planning import validate_conversation_plan
+
+            resolved = ctx.supervisor_resolution
+            validate_conversation_plan(resolved, request, ctx.conversation_planning, ctx.catalog, ctx.config.pipeline)
+            ctx.data["conversation_resolution"] = resolved.model_dump(
+                mode="json", include={"intent", "retained_result_ids"},
+            )
+            result = resolved.research
+            event = {"source": "validated_supervisor_plan", "model_called": False}
         elif ctx.conversation_planning is not None:
             from finrag.agent.conversation_planning import (
                 clarification_plan,
@@ -201,10 +212,17 @@ def fuse(state: RunState, runtime: Runtime[RunContext]):
     return {"ranked": ranked}
 
 
+def research_input(ctx, plan):
+    if not ctx.explanation_only:
+        return ctx.data
+    question = "；".join(need.description for need in plan.needs)
+    return {**ctx.data, "inputs": {**ctx.data["inputs"], "original_question": question}}
+
+
 def context(state: RunState, runtime: Runtime[RunContext]):
     ctx = runtime.context
     selected, _texts, evidence, meta = select_context(
-        ctx.data,
+        research_input(ctx, state["plan"]),
         state["plan"],
         state["ranked"],
         ctx.retriever.store,
@@ -295,20 +313,33 @@ def answer(state: RunState, runtime: Runtime[RunContext]):
                 if result is None and ctx.config.verified_inventory_days:
                     result = verified_inventory_days(*inputs)
                 if result is None and ctx.config.verified_revenue_growth:
-                    result = verified_revenue_growth(*inputs)
+                    result = verified_revenue_growth(*inputs, store=ctx.store)
             except Error:
                 verification_failure = "source_blocks_unavailable"
         if result is None:
+            system_prompt = PRECISION_ANSWER_PROMPT if ctx.config.calculation_tool else ANSWER_PROMPT
+            prompt_version = PRECISION_ANSWER_VERSION if ctx.config.calculation_tool else ANSWER_VERSION
+            if ctx.explanation_only:
+                from finrag.financial.explanation import GUIDANCE, PROMPT_VERSION
+
+                system_prompt = ANSWER_PROMPT + GUIDANCE
+                prompt_version = f"{ANSWER_VERSION}-{PROMPT_VERSION}"
+            elif ctx.supervisor_resolution is not None:
+                system_prompt += (
+                    "\n只交付本轮原问及计划中用户实际要求的结果。单项取数直接给定值、"
+                    "范围和来源。除非用户要求解释或对比，省略其他财年、分部、指标和原因。"
+                    "无法核实请求的分部或期间时，直接说明缺项，只举必要的披露口径作区分。"
+                    "金额优先保留来源中的币种和金额数量级。除非用户明确要求，避免额外换算。"
+                )
+                prompt_version = f"{prompt_version}-supervisor-research-v1"
             result = generate_answer(
-                ctx.data,
+                research_input(ctx, state["plan"]),
                 ctx.model,
                 full_prompt_tokens=ctx.config.full_prompt_tokens,
-                system_prompt=PRECISION_ANSWER_PROMPT if ctx.config.calculation_tool else ANSWER_PROMPT,
-                prompt_version=PRECISION_ANSWER_VERSION
-                if ctx.config.calculation_tool
-                else ANSWER_VERSION,
+                system_prompt=system_prompt,
+                prompt_version=prompt_version,
                 conclusion_first=ctx.config.conversation_focus and ctx.conversation_planning is not None,
-                inline_calculation=ctx.config.inline_calculation,
+                inline_calculation=ctx.config.inline_calculation and not ctx.explanation_only,
                 compact_payload=ctx.config.compact_answer_payload,
             )
         stage["outputs"] = result if not verification_failure else {

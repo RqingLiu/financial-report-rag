@@ -2,9 +2,24 @@
 
 import re
 
-from finrag.agent.presentation import rehydrate
+from finrag.agent.cash_flow_followup import permitted
+from finrag.agent.presentation import rehydrate, rehydrate_citations
 from finrag.agent.published_segment import finalize
+from finrag.agent.state import PresentationCitation, PresentationSpan
+from finrag.answering.inventory_bridge import (
+    AMOUNT_REQUEST,
+    ATTRIBUTION_REQUEST,
+    CONSOLIDATED,
+    GROSS_AMOUNT,
+    calculate_bridge,
+    source_parts,
+)
+from finrag.answering.inventory_bridge import (
+    VERSION as BRIDGE_VERSION,
+)
 from finrag.answering.inventory_days import METRIC, VERSION, inventory_days
+from finrag.answering.statement_lookup import STATEMENT_TITLES
+from finrag.core.models import Block
 
 BOUNDARY_VERSION = "annual-inventory-quarter-boundary-v1"
 QUARTER = re.compile(
@@ -20,6 +35,87 @@ QUARTER = re.compile(
 
 def quarter_question(question):
     return QUARTER.fullmatch(question.strip())
+
+
+def bridge_question(question):
+    return AMOUNT_REQUEST.fullmatch(question.strip()) or ATTRIBUTION_REQUEST.fullmatch(question.strip())
+
+
+def inventory_bridge_followup(prepared, store):
+    """Bind an accounting follow-up to its verified annual basis before model planning."""
+    request, context = prepared.request, prepared.planning_context
+    question = request.question.strip()
+    attribution = bool(ATTRIBUTION_REQUEST.fullmatch(question))
+    if not attribution and not AMOUNT_REQUEST.fullmatch(question):
+        return None
+    if not context or context.pending_clarification or context.comparison_status != "inactive":
+        return None
+    focus = context.latest_focus
+    if (
+        not focus or len(focus.tickers) != 1 or len(focus.fact_years) != 2
+        or not CONSOLIDATED.fullmatch(focus.business_scope or "") or not context.recent_users
+        or context.latest_focus_turn_id != context.recent_users[-1].turn_id
+    ):
+        return None
+    previous = next((turn for turn in prepared.recent_turns if turn.id == context.latest_focus_turn_id), None)
+    if not previous or not previous.result or previous.result.error_code:
+        return None
+    result = previous.result
+    if attribution:
+        if result.prompt_id != BRIDGE_VERSION or result.outcome != "answered":
+            return None
+    elif not GROSS_AMOUNT.fullmatch(focus.metric or ""):
+        return None
+    years = sorted(focus.fact_years, reverse=True)
+    if years[0] - years[1] != 1:
+        return None
+    catalog = store.catalog()
+    versions = [
+        f for f in catalog.by_company_year.get((focus.tickers[0], years[0]), ())
+        if f.filed_at <= str(request.as_of) and f.form in {"10-K", "10-K/A"} and permitted(f, request)
+    ]
+    if len(versions) != 1 or versions[0].form != "10-K":
+        return None
+    doc = versions[0]
+    if doc.id not in result.report_document_ids or not (publication := store.publication(doc.id)):
+        return None
+    blocks = {
+        b.id: b for records in (
+            store.source_inventory_bridge_blocks(doc.id), store.source_statement_blocks(doc.id, STATEMENT_TITLES),
+        ) for row in records if (b := Block.model_validate(row["payload"])).document_id == doc.id
+    }
+    if any(not b.text or len(b.text) > 16000 for b in blocks.values()):
+        return None
+    # All spans come from this published filing. Rehydrate rechecks cutoff, scope and locator.
+    pins = {
+        f"E{i}": PresentationCitation(
+            document_id=doc.id, document_hash=doc.sha256, publication_id=publication["signature"],
+            chunk_id=b.id, spans=[PresentationSpan(block_id=b.id, start=b.start, end=b.end)],
+        ) for i, b in enumerate(blocks.values(), 1)
+    }
+    if not pins or not (evidence := rehydrate_citations(pins, request, store)):
+        return None
+    mapped = {cite: {pin.chunk_id: blocks[pin.chunk_id]} for cite, pin in pins.items()}
+    if not (parts := source_parts(mapped, doc, years)):
+        return None
+    cited = [{"citation": key, **item} for key, item in evidence.items()]
+    answer = calculate_bridge({"plan": {"needs": [{"id": "n1"}]}, "runtime_evidence": cited},
+                              years, parts, attribution)
+    if not answer:
+        return None
+    used = answer["structured_answer"]["sections"][0]["citations"]
+    intent = focus.model_copy(update={
+        "question": request.question, "metric": "inventory_valuation_effect",
+        "formula": "gross_profit_change_minus_inventory_effect_change" if attribution else "change_in_net_inventory_effect",
+        "unit": f"printed_dollar_{parts[0][2]}",
+        "history_source_turn_ids": [previous.id],
+    })
+    return finalize(
+        request, intent, "verified_inventory_valuation_bridge", answer["answer"],
+        [item for item in cited if item["citation"] in used], {key: pins[key] for key in used},
+        previous.id, audit=answer["arithmetic_audit"], version=BRIDGE_VERSION,
+        source="src/finrag/agent/inventory_followup.py",
+    )
 
 
 def inventory_quarter_boundary(prepared, store):

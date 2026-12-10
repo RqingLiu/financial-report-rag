@@ -145,6 +145,11 @@ def inspect_grades(raw, candidates, need_ids, *, compact=False):
                     "reason": "rerank_line_range_invalid",
                     "valid_lines": [1, size],
                     "received": grade.l,
+                    "reported_score": grade.s,
+                    "direct_evidence_signal": (
+                        grade.s >= 3 and bool(grade.n)
+                        and all(0 <= start <= end <= size + 1 for start, end in grade.l)
+                    ),
                 }
             )
         elif grade.s >= 3 and (not grade.n or not grade.l):

@@ -113,8 +113,8 @@ def test_rerank_quarantines_all_duplicate_judgments_and_never_caches_degraded_ba
     assert saved["candidate_issues"] == events[0]["candidate_issues"]
 
 
-@pytest.mark.parametrize("usable", [True, False])
-def test_quarantined_rows_cannot_enter_answer_context(monkeypatch, tmp_path, usable):
+@pytest.mark.parametrize("last_line, expected", [(1, ["good"]), (2, ["good"]), (20, [])])
+def test_rerank_range_recovery_keeps_intact_source_and_quarantines_other_errors(monkeypatch, tmp_path, last_line, expected):
     monkeypatch.setattr(selection, "ROOT", tmp_path)
     filing, plan = inputs()
     hits = [hit("bad", "Similar metric without adequate evidence"), hit("good", "Revenue 100")]
@@ -145,7 +145,7 @@ def test_quarantined_rows_cannot_enter_answer_context(monkeypatch, tmp_path, usa
                     "i": 1,
                     "s": 4,
                     "n": ["n1"],
-                    "l": [[1, 1 if usable else 20]],
+                    "l": [[last_line, last_line]],
                     "r": "source range",
                 },
             ]
@@ -158,11 +158,14 @@ def test_quarantined_rows_cannot_enter_answer_context(monkeypatch, tmp_path, usa
     _, _, evidence, _ = selection.select_context(
         payload, plan, hits, store, catalog, ServingConfig(), Model(), None, trace
     )
-    expected = ["good"] if usable else []
     assert [e["chunk_id"] for e in evidence] == expected
     rerank, context = trace.data["stages"]
     rejected = rerank["outputs"]["event"][0]["candidate_issues"]
-    assert [row["chunk_id"] for row in rejected] == (["bad"] if usable else ["bad", "good"])
+    assert [row["chunk_id"] for row in rejected] == (["bad"] if last_line == 1 else ["bad", "good"])
+    if last_line == 2:
+        assert rerank["outputs"]["range_recovery_candidate"] == "good"
+        assert "good" not in rerank["outputs"]["scores"]
+        assert context["outputs"]["decisions"][0]["selection_method"] == "intact_source_after_invalid_rerank_range"
     assert context["inputs"]["candidate_ids"] == expected
     serialized = json.dumps(answer_messages({**payload, "runtime_evidence": evidence}))
     assert "Similar metric without adequate evidence" not in serialized

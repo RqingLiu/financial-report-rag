@@ -77,6 +77,8 @@ class RunContext:
     conversation_cutoff: CutoffDecision | None = None
     conversation_history: HistoryRecovery | None = None
     conversation_baselines: BaselineSelection | None = None
+    explanation_only: bool = False
+    supervisor_resolution: Any = None
     catalog: Any = None
     retriever: Any = None
     transitions: list[dict] = field(default_factory=list)

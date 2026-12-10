@@ -3,6 +3,7 @@
 import re
 
 from finrag.agent.comparison_memory import DIRECTIVE, requested_comparison
+from finrag.agent.conversation_layers import baseline_candidates
 from finrag.agent.group_scope import (
     AGGREGATE,
     AGGREGATE_ENGLISH,
@@ -28,6 +29,11 @@ OTHER_PROFIT_GROUP = re.compile(r"(?:gross profit|net (?:income|profit))(?: \(lo
 GENERAL_PROFIT = re.compile(
     r"(?:这|那)(?P<count>[两二三四])块(?:业务)?(?:合起来|合在一起|合计)赚多少", re.IGNORECASE,
 )
+GENERAL_PROFIT_EN = re.compile(
+    r"how much did (?:these|those|the) (?P<count>two|three|four) "
+    r"(?:businesses|segments|divisions) earn (?:combined|together)",
+    re.IGNORECASE,
+)
 INTRODUCTION = re.compile(r"^(?:我(?:现在|主要|更)?(?:想知道|想看|关心)|请(?:问|告诉我))\s*")
 RECALL = re.compile(
     r"(?:回到(?:一开始|之前|先前|最初)(?:那|这)(?P<count>[两二三四])块(?:合着算|合起来算|合在一起算)的(?:经营)?利润[，,]\s*)?"
@@ -50,10 +56,14 @@ def baseline_request(question):
     if question[anchor.end():].strip(" 。.！？!?"):
         return None
     prefix = INTRODUCTION.sub("", question[: anchor.start()].strip())
-    match = GENERAL_PROFIT.fullmatch(prefix) or AGGREGATE.fullmatch(prefix)
-    if not match or (match.groupdict().get("metric") not in {None, "经营利润", "营业利润"}):
+    match = (GENERAL_PROFIT.fullmatch(prefix) or GENERAL_PROFIT_EN.fullmatch(prefix)
+             or AGGREGATE.fullmatch(prefix) or AGGREGATE_ENGLISH.fullmatch(prefix))
+    metric = match.groupdict().get("metric") if match else None
+    if not match or (metric and metric.casefold() not in {
+        "经营利润", "营业利润", "operating income", "operating profit",
+    }):
         return None
-    return directive[0], GROUP_COUNTS.get(match["count"])
+    return directive[0], GROUP_COUNTS.get((match["count"] or "").casefold())
 
 
 def comparison_request(question):
@@ -206,6 +216,13 @@ def comparable_answer(prepared, store, *, temporary_reuse=False):
         source_turn = prior.id
     elif (recall := RECALL.fullmatch(request.question.strip())) and saved and saved.source_pin and saved.basis.metric == METRIC:
         basis = saved.basis
+        registry = prepared.baseline_registry
+        if registry is not None:
+            alternatives = baseline_candidates(
+                registry, ticker=basis.ticker, business_scope=basis.business_scope, metric=basis.metric,
+            )
+            if any(row.basis != basis or row.source_pin != saved.source_pin for row in alternatives):
+                return None
         parts = tuple(basis.business_scope.split(" + "))
         base_year, ticker = basis.base_fiscal_year, basis.ticker
         year = base_year + 1

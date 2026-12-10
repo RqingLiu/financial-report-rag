@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "configuration_sha256": "97a8412a9e89529c8f77c645e06e2afe38014a6d7560c162971bd90744c57ce1",
+  "method": "published PostgreSQL, provider-free candidate execution, fixed research receipts",
+  "a_b_c_same_question_numeric_probes": [
+    {
+      "turn": "H01.T02",
+      "issuer": "MU",
+      "fact_fy": 2024,
+      "metric": "revenue",
+      "a_outcome": "answered",
+      "a_expected_number_appears": true,
+      "b_outcome": "answered",
+      "c_outcome": "answered",
+      "b_expected_number_verified": true,
+      "c_same_as_b": true,
+      "a_saved_provider_attempts": 4,
+      "a_saved_list_cost_usd": "0.0078259"
+    },
+    {
+      "turn": "H02.T04",
+      "issuer": "AMD",
+      "fact_fy": 2025,
+      "metric": "gross_profit",
+      "a_outcome": "answered",
+      "a_expected_number_appears": true,
+      "b_outcome": "answered",
+      "c_outcome": "answered",
+      "b_expected_number_verified": true,
+      "c_same_as_b": true,
+      "a_saved_provider_attempts": 5,
+      "a_saved_list_cost_usd": "0.0121753"
+    },
+    {
+      "turn": "H05.T04",
+      "issuer": "MU",
+      "fact_fy": 2025,
+      "metric": "net_income",
+      "a_outcome": "answered",
+      "a_expected_number_appears": true,
+      "b_outcome": "answered",
+      "c_outcome": "answered",
+      "b_expected_number_verified": true,
+      "c_same_as_b": true,
+      "a_saved_provider_attempts": 4,
+      "a_saved_list_cost_usd": "0.00948634"
+    }
+  ],
+  "candidate_checks": {
+    "B": {
+      "index_id": "e7fc13a07ce9d588",
+      "numeric_checks_pass": 5,
+      "numeric_checks_total": 5,
+      "mixed_fixture_pass": true,
+      "mixed_explanation_only": false,
+      "history_anchor_recovered": true,
+      "qualitative_fixture_pass": true,
+      "mixed_dispatch": "data_then_research",
+      "mixed_join": {
+        "financial_amount": "complete",
+        "filing_explanation": "answered",
+        "outcome": "answered"
+      }
+    },
+    "C": {
+      "index_id": "e7fc13a07ce9d588",
+      "numeric_checks_pass": 5,
+      "numeric_checks_total": 5,
+      "mixed_fixture_pass": true,
+      "mixed_explanation_only": true,
+      "history_anchor_recovered": true,
+      "qualitative_fixture_pass": true,
+      "mixed_dispatch": "data_then_research",
+      "mixed_join": {
+        "financial_amount": "complete",
+        "filing_explanation": "answered",
+        "outcome": "answered"
+      }
+    }
+  },
+  "numeric_load_only": {
+    "B": [
+      {
+        "requests": 96,
+        "concurrency": 1,
+        "model_calls": 0,
+        "p50_ms": 5.8,
+        "p95_ms": 10.24,
+        "completed_per_second": 155.05
+      },
+      {
+        "requests": 96,
+        "concurrency": 2,
+        "model_calls": 0,
+        "p50_ms": 10.54,
+        "p95_ms": 11.82,
+        "completed_per_second": 195.5
+      }
+    ],
+    "C": [
+      {
+        "requests": 96,
+        "concurrency": 1,
+        "model_calls": 0,
+        "p50_ms": 6.52,
+        "p95_ms": 12.16,
+        "completed_per_second": 130.78
+      },
+      {
+        "requests": 96,
+        "concurrency": 2,
+        "model_calls": 0,
+        "p50_ms": 12.4,
+        "p95_ms": 15.07,
+        "completed_per_second": 158.89
+      }
+    ]
+  },
+  "new_provider_calls": 0,
+  "new_provider_cost_usd": "0"
+}

@@ -30,8 +30,10 @@ def group_context(parts=("Networks", "Devices"), raw=None):
     return context, catalog
 
 
-def test_group_plan_preserves_scope_and_uses_the_same_report_for_comparison(tmp_path):
+@pytest.mark.parametrize("descriptor", ("", " (reported separately)"))
+def test_group_plan_preserves_scope_and_uses_the_same_report_for_comparison(tmp_path, descriptor):
     context, catalog = group_context()
+    context.latest_focus.business_scope += descriptor
     request = Request(
         question="Show the combined operating profit for those two businesses.",
         as_of="2026-07-01",

@@ -4,6 +4,12 @@ const model = {conversation:null, turns:[], trace:{stages:[]}, turn:null, step:n
 const labels = {conversation_prepare:'加载会话与历史', conversation_execute:'本轮编排', resource_setup:'连接查询资源', scope_gate:'请求范围', catalog_snapshot:'财报目录', query_plan:'理解、改写与拆解', embed_queries:'查询向量', retrieve:'财报检索', fusion:'粗排与融合', rerank:'精排', context_build:'组装证据', evidence_gate:'证据检查', generation:'生成与引用校验', llm_call:'模型调用', clarification_gate:'澄清 / 边界', validate_reused_evidence:'校验证据', gap_plan:'规划缺项', mock_retrieve:'缺项取证', conversation_context:'合并上下文', mock_answer:'Mock 回答', presentation_reuse:'复用上轮内容', segment_margin_reuse:'复用分部表计算利润率', consolidated_statement_reuse:'复用合并报表取数', restated_comparison_reuse:'保存或恢复重述基准', filing_period_metadata:'核对财年结束日', presentation_capture:'保存可复用内容', conversation_commit:'持久化提交'};
 const explanations = {conversation_prepare:'从会话读取前两条已提交用户消息、可用任务焦点、确认范围和相关基准。', conversation_execute:'外层会话决定提交和取消，研究图负责准备证据与作答。两层共享同一轮预算。', scope_gate:'识别极少数明确无关的独立请求，其余进入财报目录。', catalog_snapshot:'读取已发布财报的公司、财年及披露日期。', query_plan:'在同一次规划中解析指代并构造独立意图与检索子查询。校验公司、财年和来源。', embed_queries:'对检索子查询去重并取得 Voyage 查询向量。', retrieve:'按子查询、公司和报告财年在 PostgreSQL 中取候选。', fusion:'合并多条检索结果并去重。', rerank:'对候选证据评分，隔离无效评分。', context_build:'在上下文预算内保留能附来源的证据。', generation:'依据本轮证据作答，校验引用编号和回答结构。', presentation_reuse:'校验上一轮已引用的原句，然后按本轮要求排表。', segment_margin_reuse:'复核上一轮的财报和期间，用同表的分部收入与经营利润计算同比。', consolidated_statement_reuse:'核对原合并报表标题、财年截止日、金额行与单位。', restated_comparison_reuse:'复核原表分部、重述附注和财年，保存基准或用原始数据复算差额。', filing_period_metadata:'从已发布目录确定报告范围和财年结束日，核对可复用的原文。', presentation_capture:'将本轮已有引用的原句和来源绑定保存。', conversation_commit:'在一个事务中提交回答、范围和待澄清状态，更新会话版本。'};
 const api = '/conversations';
+Object.assign(labels, {financial_plan:'Supervisor 规划', supervisor:'Supervisor 分派', financial_tool_route:'财务工具路由',
+  financial_data:'Data · 查表与计算', financial_data_select:'Data · 选择计算方式', financial_review_data:'Supervisor · 核对 Data 回执',
+  financial_research:'Research · 财报研究', financial_join:'Supervisor · 核对并交付'});
+Object.assign(explanations, {financial_plan:'用确认范围、历史来源和本轮原话规划任务。需要理解语义时调用模型，已验证的查表路径可以直接派发。', supervisor:'按计划中的任务依赖安排并行或串行执行。',
+  financial_data:'按披露截止日查表，核对来源、期间和币种，用确定性公式核算。',
+  financial_join:'核对用户要求、已经交付的结果和仍缺少的证据。'});
 function bubbleText(text){
   const b=el('div','bubble'), lines=text.split('\n'), i=lines.findIndex((line,n)=>line.includes('|') && /^[- |]+$/.test(lines[n+1]||''));
   if(i<0){b.textContent=text;return b;}
@@ -15,13 +21,60 @@ function pre(value){ return el('pre','',JSON.stringify(value ?? {},null,2)); }
 function setBusy(b){model.busy=b; ['send','demo','new-session','reload-session','sessions'].forEach(id=>$(id).disabled=b);$('cancel-turn').hidden=!b;}
 function stopPlayback(){clearInterval(model.timer);model.timer=null;$('play-trace').textContent='回放';}
 const directComponents = new Set(['resource_setup','scope_gate','catalog_snapshot','query_plan','embed_queries','retrieve','fusion','rerank','context_build','generation','llm_call','evidence_gate','evidence_regroup','presentation_reuse','presentation_capture','segment_margin_reuse','consolidated_statement_reuse','restated_comparison_reuse','filing_period_metadata']);
+for (const name of ['financial_plan','supervisor','financial_tool_route','financial_data','financial_data_select','financial_review_data',
+  'financial_research','financial_join']) directComponents.add(name);
 function stageComponent(s){return s.name.startsWith('retrieve.')?'retrieve':directComponents.has(s.name)?s.name:s?.source?.path?.includes('conversation_evidence')?'conversation_evidence':s?.source?.path?.includes('conversation_mock')?'conversation_fixture':'conversation';}
 function keyFields(s){
   const out=s.outputs||{}, plan=out.validated_plan, resolved=out.conversation_resolution;
   if(s.name==='conversation_prepare'&&out.planning_context)return {历史用户消息:out.planning_context.recent_users,近期任务焦点:out.planning_context.latest_focus,相关基准:out.planning_context.comparison,待澄清事项:out.planning_context.pending_clarification};
+  if(s.name==='financial_plan')return {计划来源:out.source,模型是否调用:out.planning?.model_called??false,
+    规划缓存:out.planning?.cache_hit,
+    提示词版本:out.planning?.prompt_version,规划判定:out.planning?.decision??out.reason,
+    历史来源:out.planning?.history_source_turn_ids??out.history_source_turn_ids,工具:out.financial??out.inventory,
+    本轮交付项:out.planning?.proposed_need_ids};
+  if(s.name==='supervisor'&&out.schedule)return {
+    调度方式:{parallel:'并行',serial:'串行',single:'单 Worker'}[out.schedule],
+    依据:{filing_disclosure_scope_known_before_data:'财报披露的公司、财年和主题已确定，可以和查表同时执行。',
+         research_requires_verified_data_or_scope:'需要先核验 Data 回执，才能确定研究任务和范围。',
+         parallel_reader_unavailable:'当前执行环境未提供独立的 Data 读取连接。',
+         data_tool_selection_required:'Data 需要在同一请求预算内先确认计算方式。',
+         single_worker:'本轮只需要一个 Worker。'}[out.schedule_reason],
+    Research依赖:out.research_dependencies,必须交付:out.required,
+    财务任务:out.data_need_ids,研究任务:out.research_need_ids};
+  if(s.name==='financial_join'&&out.annual_amount_comparison)return {
+    本轮数值:out.financial_amount,金额变动:out.annual_amount_comparison==='source_verified'?'已核验同一份年报的比较列':'比较列未能核验',
+    财报解释:out.filing_explanation,交付:out.outcome};
   if(s.name==='query_plan'&&plan)return {原问:s.inputs?.request?.question,独立意图:resolved?.intent,处理方式:plan.action,报告范围:plan.companies,检索子查询:plan.tasks?.map(t=>({公司:t.tickers,向量搜索:t.dense_queries,关键词:t.keywords})),需要澄清:plan.clarification_questions};
   if(s.name==='generation'&&out.answer)return {回答:out.answer,引用来源:out.structured_answer?.sections?.map(x=>({需求:x.need_id,引用:x.citations}))};
   return null;
+}
+function renderWorkerFlow(stages){
+  const target=$('worker-flow'), planning=stages.find(s=>s.name==='financial_plan');
+  const dispatch=stages.find(s=>s.name==='supervisor'), out=dispatch?.outputs;
+  target.replaceChildren();
+  target.hidden=!planning;
+  if(!planning)return;
+  const row=el('div','flow-line');
+  const step=(title,stage)=>{
+    const button=el('button',stage?.id===model.step?'active':'',title);
+    button.disabled=!stage;
+    if(stage)button.onclick=()=>{stopPlayback();model.follow=false;model.step=stage.id;renderTrace();};
+    row.append(button);
+  };
+  const arrow=()=>row.append(el('span','flow-edge','→'));
+  step('规划',planning);
+  arrow();
+  step('分派',dispatch);
+  if(out?.route){
+    arrow();
+    if(out.route!=='research')step('Data',stages.find(s=>s.name==='financial_data'));
+    if(out.route==='data_then_research')row.append(el('span','flow-edge',out.schedule==='parallel'?'∥':'→'));
+    if(out.route!=='data')step('Research',stages.find(s=>s.name==='financial_research'));
+    arrow();
+    step('核对并汇合',stages.find(s=>s.name==='financial_join'));
+    row.append(el('span','flow-mode',{single:'单 Worker', parallel:'并行', serial:'串行'}[out.schedule]||''));
+  }
+  target.append(row);
 }
 async function inspect(){
   const stages=model.trace.stages||[], s=stages.find(x=>x.id===model.step)||stages.at(-1);
@@ -53,6 +106,7 @@ async function inspect(){
 }
 function renderTrace(){
   const stages=model.trace.stages||[];$('step-list').replaceChildren();
+  renderWorkerFlow(stages);
   stages.forEach((s,i)=>{const b=el('button',`step-chip ${s.id===model.step?'active':''} ${s.skipped?'skipped':''} ${s.status==='error'?'error':''}`);b.append(el('span','step-dot',s.skipped?'↷':s.status==='running'?'◌':s.status==='error'?'!':'●'),el('span','',`${i+1} ${labels[s.name]||s.name}`));b.onclick=()=>{stopPlayback();model.follow=false;model.step=s.id;renderTrace();};$('step-list').append(b);});
   const t=model.turn;$('turn-summary').textContent=t?`#${t.sequence} · ${t.result?.outcome||t.status} · ${seconds(t.result?.duration_seconds)}`:'等待新一轮';
   inspect();

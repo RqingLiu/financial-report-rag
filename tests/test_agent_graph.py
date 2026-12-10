@@ -9,7 +9,7 @@ import pytest
 
 from finrag.agent import nodes, reference
 from finrag.agent.graph import build_graph
-from finrag.agent.planner import Catalog, Plan, PlanRejected, Request
+from finrag.agent.planner import Catalog, Plan, PlanRejected, Request, TemporalScope
 from finrag.agent.policy import RunPolicy
 from finrag.agent.runner import execute
 from finrag.core.models import Chunk, Filing, Hit, IndexConfig
@@ -180,6 +180,42 @@ def test_graph_matches_sequential_receipts_and_prompts(monkeypatch, tmp_path):
         "validate",
     ]
     assert build_graph().get_graph().nodes["catalog"]
+
+
+def test_trusted_explanation_plan_scopes_rerank_and_generation(monkeypatch, tmp_path):
+    request, store, model = setup_receipts(monkeypatch, tmp_path)
+    request = request.model_copy(update={"question": "ACME FY2025 revenue amount, and explain why it grew."})
+    plan, _ = nodes.plan_request()
+    quote = "explain why it grew."
+    need = plan.needs[0].model_copy(update={"description": quote, "source_quote": quote})
+    plan = plan.model_copy(update={
+        "needs": [need],
+        "temporal_scope": TemporalScope(
+            analysis_period="FY2025", source="user_question", source_quote="FY2025",
+            rationale="Explicit fiscal period",
+        ),
+    })
+    select, seen = nodes.select_context, []
+
+    def scoped_select(data, *args):
+        seen.append(data["inputs"]["original_question"])
+        return select(data, *args)
+
+    monkeypatch.setattr(nodes, "select_context", scoped_select)
+    mock = model()
+    trace = execute(
+        request, ServingConfig(regroup=True, calculation_tool=True), store, mock, None,
+        prepared_plan=plan, explanation_only=True,
+    )
+    assert trace["agent"]["outcome"] == "answered"
+    assert trace["inputs"]["original_question"] == request.question and seen == [quote]
+    assert len(mock.messages) == 1
+    assert json.loads(mock.messages[0][1]["content"])["question"] == quote
+    assert "财务数值由财务工具负责" in mock.messages[0][0]["content"]
+    from finrag.financial.explanation import PROMPT_VERSION
+
+    assert PROMPT_VERSION in trace["generation"]["prompt_version"]
+    assert {"regroup", "calculate"}.isdisjoint({t["node"] for t in trace["agent"]["transitions"]})
 
 
 @pytest.mark.parametrize(

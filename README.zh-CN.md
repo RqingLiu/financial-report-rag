@@ -20,6 +20,24 @@
 | [默认服务](configs/serving.json) | 日常本地 API 和 Demo。使用 dense HNSW、Top 80 LLM 精排、带引用生成及请求上限。真实多轮入口需显式开启。 |
 | [冻结开发候选](configs/conversation-memory-evaluation.json) | 评测时显式选用，增加来源核验后的查表、计算和复用。下方 49 轮开发成绩来自这套配置。 |
 | [独立记忆验收](docs/conversation-memory-evaluation.zh-CN.md#独立验收与离线复核) | 两组共用冻结候选作为下游配置。A 使用结构化状态和最近两轮用户消息，B 另外启用按需摘要。 |
+| [财务工具与 Supervisor 候选](docs/architecture.md#financial-tool-and-supervisor-candidates) | 单独对照原流程、现有流程加财务工具，以及由 Supervisor 分派 Data/RAG 的方式。两种候选均需显式开启。 |
+
+### 模型驱动的 Supervisor · 2026-12-09
+
+可选的 Supervisor 理解本轮问题和会话范围，向 Data 和 Research 派发任务，验收回执后统一交付。独立任务可以并行；解释依赖计算结果时，Supervisor 先验收 Data 回执。Data 查已核验的年报事实，用 Decimal 计算，遇到两个候选操作时可让模型在允许的工具内选择。Research 复用现有检索、精排和带引用生成流程。 [流程图、State 和交互契约](docs/architecture.md#financial-tool-and-supervisor-candidates)。
+
+两组共用 16 份年报、528 条带来源的事实、检索设置和评分规则。最终配对对照包含 49 个开发回合、2 个澄清对照和 12 个独立探针。每组五维评分以全部 50 个可答轮为分母。
+
+| 指标 | B · 单 Agent 加财务工具 | C · 模型驱动的 Supervisor |
+| --- | ---: | ---: |
+| 完整性 / 真实性 | 99.20 / 98.80 | 97.20 / 96.40 |
+| 证据忠实度 | 99.20 | 97.20 |
+| 相关性 / 清晰度 | 86.40 / 89.60 | 89.20 / 91.20 |
+| 严格通过 / 必需数值正确 | 61/63 · 22/24 | 60/63 · 24/24 |
+| 中位数 / p95 延迟 | 0.63 秒 / 15.07 秒 | 1.95 秒 / 14.60 秒 |
+| 新增 API 费用（按标价） | $0.25392 | $0.29079 |
+
+最终对照和 6 道保留题中，C 的五维均超过 80。保留题严格通过 **5/6**、必需数值 **5/5**，B 分别为 **3/6** 和 **2/5**。独立的 Data 工具选择测试中，模型选对 **5/5**，总选首个候选的对照为 **1/5**。由于 C 在 63 轮对照的中位延迟和 API 费用都更高，Supervisor 保留为可选工作流。 [分组结果与各角色诊断](docs/evaluation.md#model-backed-supervisor-evaluation) · [逐轮评分](reports/public/financial-model-supervisor.json)。
 
 ### 多轮开发集 · 2026-11-29
 

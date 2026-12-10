@@ -3,3 +3,10 @@
 
 .live-mode .conversation-layout{grid-template-columns:minmax(0,1fr)}
 .live-mode #turn-trace{scroll-margin-top:18px}
+.worker-flow{display:grid;gap:9px;padding:14px 20px;background:#f7f8f5;border-bottom:1px solid var(--line)}
+.worker-flow[hidden]{display:none}
+.flow-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.flow-line button{padding:4px 8px;border-radius:5px;border-color:var(--line);background:white;font-size:11px}
+.flow-line button.active{border-color:var(--accent);color:var(--accent)}
+.flow-line .flow-edge,.flow-line .flow-mode{font-size:11px;color:var(--muted)}
+.flow-line .flow-mode{margin-left:auto}

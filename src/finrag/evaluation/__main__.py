@@ -16,6 +16,7 @@ def main():
         "conversation-replay": "Compare fixed financial prefixes and local source receipts offline",
         "conversation-memory-ab": "Compare layered conversation memory using fixed receipts",
         "conversation-memory-acceptance": "Prepare, score or explicitly run the reviewed memory pair",
+        "financial-workers": "Run an offline financial tool and supervisor comparison",
         "conversations": "Run synthetic conversation contracts on disposable PostgreSQL; no providers",
         "run": "Run query-only cases through the live engine; uncached calls may cost money",
         "validate-set": "Validate an accepted dataset without DB or providers",
@@ -61,6 +62,11 @@ def main():
         from finrag.evaluation.conversations import main as conversations
 
         conversations(rest)
+        return
+    if args.command == "financial-workers":
+        from finrag.evaluation.financial_workers import main as financial_workers
+
+        financial_workers(rest)
         return
     if args.command in ("check-data", "build-intents"):
         if rest:

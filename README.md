@@ -20,6 +20,24 @@ Answers use the published corpus; the agent does not browse the Web autonomously
 | [Default serving](configs/serving.json) | The regular local API and demo. Dense HNSW retrieval, Top 80 LLM reranking, cited generation, and request limits. The live conversation entry is opt-in. |
 | [Frozen development candidate](configs/conversation-memory-evaluation.json) | Explicit evaluation profile with source-verified lookup, calculations, and reuse. It produced the 49-turn development results below. |
 | [Independent memory acceptance](docs/conversation-memory-evaluation.zh-CN.md#独立验收与离线复核) | Two experiments on the same frozen downstream profile. A uses structured state and the last two user turns. B adds on-demand summaries. |
+| [Financial tool and Supervisor candidates](docs/architecture.md#financial-tool-and-supervisor-candidates) | Separate opt-in comparison of the existing workflow, typed financial tools, and a Supervisor with Data and RAG tasks. |
+
+### Model-backed Supervisor · 2026-12-09
+
+The opt-in Supervisor interprets the request and conversation scope, assigns Data and Research tasks, and checks the receipts before sending one answer. Independent tasks can run concurrently. When an explanation needs a computed result, the Supervisor verifies the Data receipt first. Data reads verified annual facts and calculates with Decimal. It can ask a model to choose between two permitted operations. Research reuses the existing retrieval, reranking and cited generation workflow. [Graph, state and contracts](docs/architecture.md#financial-tool-and-supervisor-candidates).
+
+Both arms used the same 16 filings, 528 source-linked facts, retrieval settings and rubric. The final paired run covered 49 development turns, two clarification controls and 12 independent probes. The five scores use all 50 answerable turns per arm.
+
+| Result | B · single Agent with financial tools | C · model-backed Supervisor |
+| --- | ---: | ---: |
+| Completeness / truthfulness | 99.20 / 98.80 | 97.20 / 96.40 |
+| Evidence faithfulness | 99.20 | 97.20 |
+| Relevance / clarity | 86.40 / 89.60 | 89.20 / 91.20 |
+| Strict passes / required numbers | 61/63 · 22/24 | 60/63 · 24/24 |
+| Median / p95 latency | 0.63 s / 15.07 s | 1.95 s / 14.60 s |
+| New API cost at list rates | $0.25392 | $0.29079 |
+
+All five C scores exceeded 80 on the final paired run and the six-case holdout. On the holdout, C passed **5/6** cases and **5/5** required numeric checks. B passed **3/6** and **2/5**. The standalone Data selector chose correctly in **5/5** probes, compared with **1/5** for always choosing the first allowed tool. The Supervisor remains opt-in because its median latency and API cost were higher on the 63-turn run. [Cohorts, trade-offs and role diagnostics](docs/evaluation.md#model-backed-supervisor-evaluation) · [Per-turn scores](reports/public/financial-model-supervisor.json).
 
 ### Multi-turn development set · 2026-11-29
 

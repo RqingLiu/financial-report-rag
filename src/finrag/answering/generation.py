@@ -14,6 +14,7 @@ from finrag.answering.calculations import (
     Worksheet,
     execute_worksheet,
 )
+from finrag.answering.money_scale import recover_money_scale
 from finrag.ingestion.chunk import token_count
 
 ANSWER_VERSION = "need-aligned-answer-v1"
@@ -65,6 +66,10 @@ CONCLUSION_FIRST_GUIDANCE = """
 上下文只解释用户回指。只有理解或核对本轮结论所需时才重述上一轮信息，不扩展到主动新增的背景或指标。
 计划内的辅助取证若必须单列 section，用一条有引用的必要事实交代。把解释、代入计算和限定范围置于主要结论之后。
 用户只要一行或指定格式时，在保留必要引用和口径的前提下按该格式交付。
+"""
+
+SOURCE_COMPARISON_GUIDANCE = """
+优先用已给证据交付用户需要的比较和解释。同一份报表中的可比项目能支持变化方向和算术影响，即使管理层没有逐项写出统一归因。分别标明报表比较、管理层解释和无法确认的原因。缺项只列结论所需且确实无法从证据核实的内容。原币种和金额单位可保留；换算时 1 billion USD 等于 10 亿美元。
 """
 
 
@@ -174,7 +179,7 @@ def answer_messages(data, *, system_prompt=ANSWER_PROMPT, compact_payload=False)
     serialization = {"separators": (",", ":")} if compact_payload else {}
     # Only query-only fields, plan, and actual evidence cross this evaluation boundary.
     return [
-        {"role": "system", "content": system_prompt},
+        {"role": "system", "content": system_prompt + SOURCE_COMPARISON_GUIDANCE},
         {
             "role": "user",
             "content": json.dumps(
@@ -257,6 +262,7 @@ def generate_answer(
     inline_calculation=False,
     compact_payload=False,
 ):
+    prompt_version += "-source-comparison-v1"
     if conclusion_first:
         system_prompt += CONCLUSION_FIRST_GUIDANCE
         prompt_version += "-conclusion-first"
@@ -310,6 +316,11 @@ def generate_answer(
                     + "partial/missing必须给具体missing_evidence；不得为通过校验而改成supported或编造引用。返回完整JSON。",
                 },
             ]
+    sources = {item["citation"]: item.get("text", "") for item in evidence}
+    scale_adjustments = []
+    for section in answer.sections:
+        section.answer, adjustments = recover_money_scale(section.answer, sources)
+        scale_adjustments.extend({"need_id": section.need_id, **change} for change in adjustments)
     names = {n["id"]: n["description"] for n in plan["needs"]}
     rendered = []
     inferred_scope = (plan.get("temporal_scope") or {}).get("source") == "catalog_default"
@@ -342,6 +353,7 @@ def generate_answer(
         "answer": "\n\n".join(rendered),
         "structured_answer": answer.model_dump(exclude={"worksheet"}),
         **({"arithmetic_audit": arithmetic} if arithmetic is not None else {}),
+        **({"money_scale_adjustments": scale_adjustments} if scale_adjustments else {}),
         "raw_json_answer": result["answer"],
         "prompt_version": prompt_version,
         "messages": messages,

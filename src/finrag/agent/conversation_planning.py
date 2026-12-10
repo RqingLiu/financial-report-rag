@@ -389,7 +389,7 @@ def early_conversation_decision(request, context, cutoff, catalog):
 
 
 def plan_conversation_request(
-    request, context, catalog, config, llm, cache_dir, *, focus=False, group_scope=False,
+    request, context, catalog, config, llm, cache_dir, *, focus=False, group_scope=False, skill=None,
 ):
     if group_scope and not context.required_history_turn_id:
         from finrag.agent.group_scope import propose_group_plan
@@ -422,6 +422,9 @@ def plan_conversation_request(
             }
     version = FOCUSED_VERSION if focus else VERSION
     prompt = CONVERSATION_PROMPT + FOCUS_GUIDANCE if focus else CONVERSATION_PROMPT
+    if skill is not None:
+        version += f"-{skill.version}"
+        prompt += skill.instructions
     if context.required_history_turn_id:
         version += "-verified-history-v1"
         prompt += (
@@ -501,7 +504,7 @@ def plan_conversation_request(
             config,
             llm,
             cache_dir,
-            response_type=ConversationPlan,
+            response_type=ConversationPlan if skill is None else skill.response_type,
             check=check,
             version=version,
             prompt=prompt,
@@ -518,6 +521,8 @@ def plan_conversation_request(
             should_cache=lambda plan: (
                 first_clarification is None or plan.research.action != "clarify"
             ),
+            purpose="query_planning" if skill is None else skill.purpose,
+            allow_repair=skill is None,
         )
     except PlanRejected as exc:
         if first_clarification is None:

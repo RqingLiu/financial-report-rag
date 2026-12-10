@@ -7,7 +7,7 @@ The local UI uses the same LangGraph runtime as the CLI and evaluation runner. I
 .venv-migrate/bin/python -m finrag.serving.cli serve --port 8000
 ```
 
-Open **http://127.0.0.1:8000/**. Startup, code inspection, history and replay do not call paid providers. Live queries need the local PostgreSQL corpus, provider credentials and available budget. The page displays a blocked budget without increasing it. The active shared stop is $4.90 within the existing $5 authorization; $0.10 is retained for legacy embedding usage outside the shared ledger. The $0.15 request cap includes $0.04 answer headroom; neither is an extra allowance. Costs include planning, query embedding, LLM reranking, answer generation and any bounded repairs. Historical document embeddings are cached, not rebuilt for each question. Retrieval-only still uses planner/embedding/reranking and can cost money.
+Open **http://127.0.0.1:8000/**. Startup, code inspection, history and replay require no paid calls. Live queries need the local PostgreSQL corpus, provider credentials, account credit and room in the project ledger. Readiness reports the configured cumulative limit and request cap. The versioned default limits are $4.90 cumulative and $0.15 per request, including $0.04 reserved for producing the answer. Planning, query embeddings, LLM reranking, generation and bounded repairs can all use the request budget. Live retrieval-only requests can also incur a charge. [Default configuration](../configs/serving.json).
 
 ## What the page shows
 
@@ -15,9 +15,13 @@ Open **http://127.0.0.1:8000/**. Startup, code inspection, history and replay do
 2. **Actual workflow:** graph-owned nodes/edges, observed path, status and inclusive node duration. Optional regroup/calculate are hidden until enabled or explicitly shown. Resource setup is shown separately. A node completing successfully does not establish financial correctness.
 3. **Step inspector:** responsibility, recorded timestamps, input/output summaries, business state before/after with changed fields, nested model/SQL spans and code locations. New `plan.temporal_scope` records `analysis_period`, `source`, `source_quote` and `rationale`; the inspector summarizes these alongside selected report years and the disclosure cutoff. Old plans without this annotation are not reconstructed. State is allowlisted and bounded: large candidate collections use IDs/counts instead of repeated text or vectors. Unrecorded and clipped data remain explicit.
 4. **Results:** source-preserving answer rendering, clickable citations, final evidence, filtered coarse candidates/grades/context decisions, actual QueryPlan and original question. Retrieved text is rendered as text, never executable HTML. Reranker grades are model predictions.
-5. **Saved runs:** select a local query or managed evaluation run/case. The existing41-case baseline is accessible without copying it into query logs. Playback/previous/next/scrubbing step through recorded nodes; playback advances nodes at a fixed one-second interval, not a simulation of original wall-clock speed. Measured durations stay unchanged.
+5. **Saved runs:** select a local query or managed evaluation run/case. The existing 41-case baseline is accessible without copying it into query logs. Playback advances through recorded nodes at a one-second interval. The inspector shows the measured durations.
 
 Old baseline traces contain node count summaries and detailed stage spans but no complete business-state snapshots. The page says so rather than reconstructing historical state from current data. New graph executions capture bounded state. If an explicitly labeled offline contract fixture is present locally, it demonstrates new state capture using mocked dependencies; it is not a real financial answer or a benchmark result.
+
+The multi-turn page adds a task strip for Supervisor traces. Select planning, dispatch, Data, Research, or join to inspect the corresponding recorded span. Planning shows whether the model ran, the instruction version and the history references. Dispatch shows need IDs, task ownership and execution dependencies. The State and Code tabs expose the emitted before/after fields and the source location. The task strip follows the branches observed for the selected turn. [Supervisor graph and startup command](architecture.md#financial-tool-and-supervisor-candidates).
+
+For a mixed amount-and-change request, the Data step records the comparative fiscal year and its filing source when available. Join reports whether the comparison was verified separately from the amount and filing explanation.
 
 ## Timing, events and source identity
 
@@ -53,7 +57,7 @@ Each node has adapter, graph and algorithm references. New traces record relativ
 | `GET /workflow` | Graph-owned node metadata and compiled edges, no DB/model setup |
 | `GET /readiness` | Read-only budget status; no credential or reservation IDs |
 | `GET /health` | Database/index readiness; no paid model call |
-| `GET /runs` | Up to50 eligible managed evaluation runs plus recent live query IDs; small manifests only |
+| `GET /runs` | Up to 50 eligible managed evaluation runs plus recent live query IDs; small manifests only |
 | `GET /runs/{run}/cases/{case}` | Registered run membership and bounded, symlink-safe trace projection |
 | `GET /traces` / `/traces/{uuid}` | Backward-compatible live history, strict UUID validation |
 | `GET /code/{component}` / `/components` | Fixed registry, bounded source excerpts; no arbitrary file reader |

@@ -80,11 +80,16 @@ def offline_factory(dsn, root, schema="finrag_conversations"):
     return factory
 
 
-def live_factory(dsn, root, config, schema=LIVE_SCHEMA, *, memory_policy=None, operation_budget=None):
+def live_factory(
+    dsn, root, config, schema=LIVE_SCHEMA, *, memory_policy=None, operation_budget=None,
+    financial_workflow=None,
+):
     if config.engine != "langgraph":
         raise ValueError("live_conversations_require_langgraph")
     if memory_policy not in {None, "window", "summary"}:
         raise ValueError("unknown_conversation_memory_policy")
+    if financial_workflow not in {None, "tools", "supervisor"}:
+        raise ValueError("unknown_financial_workflow")
     traces = PrivateTraces(root)
 
     @contextmanager
@@ -100,17 +105,16 @@ def live_factory(dsn, root, config, schema=LIVE_SCHEMA, *, memory_policy=None, o
 
         def execute(prepared, turn, trace, control):
             recovery = None
-            if memory_policy:
-                def read_older(boundary, limit):
-                    control.before_sql()
-                    with repo.connection.transaction():
-                        repo.connection.execute("SELECT set_config('statement_timeout', %s, true)", (
-                            str(control.sql_timeout_ms(config.sql_timeout_ms)),
-                        ))
-                        return repo.recent_history(
-                            turn.conversation_id, owner_id, before=boundary, limit=limit,
-                        )
 
+            def read_older(boundary, limit):
+                control.before_sql()
+                with repo.connection.transaction():
+                    repo.connection.execute("SELECT set_config('statement_timeout', %s, true)", (
+                        str(control.sql_timeout_ms(config.sql_timeout_ms)),
+                    ))
+                    return repo.recent_history(turn.conversation_id, owner_id, before=boundary, limit=limit)
+
+            if memory_policy:
                 recovery = HistoryRecovery(memory_policy, turn, prepared.recent_turns, read_older)
             with ExitStack() as stack:
                 with trace.stage("resource_setup", {"mode": "live_conversation"}) as stage:
@@ -123,9 +127,22 @@ def live_factory(dsn, root, config, schema=LIVE_SCHEMA, *, memory_policy=None, o
                     BaselineSelection(prepared.baseline_registry, prepared.recent_turns)
                     if prepared.baseline_registry is not None else None
                 )
-                return ExistingTurnExecutor(
+                executor = ExistingTurnExecutor(
                     config, *loaded, history_recovery=recovery, baseline_selection=baselines,
-                )(prepared, turn, trace, control)
+                )
+                if financial_workflow:
+                    from finrag.financial.store import read_facts
+                    from finrag.financial.workflow import FinancialTurnExecutor
+
+                    def parallel_read(task, cutoff, report_ids):
+                        with resources(config, models=False) as (data_store, *_):
+                            return read_facts(data_store, task, cutoff, report_ids)
+
+                    executor = FinancialTurnExecutor(
+                        executor, supervised=financial_workflow == "supervisor", read_older=read_older,
+                        parallel_reader=parallel_read if financial_workflow == "supervisor" else None,
+                    )
+                return executor(prepared, turn, trace, control)
 
         try:
             yield SimpleNamespace(

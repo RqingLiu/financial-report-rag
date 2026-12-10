@@ -204,6 +204,24 @@ class LiveStore:
             (document_id, document_id), 6,
         )
 
+    def source_inventory_bridge_blocks(self, document_id):
+        """Read the inventory-effect table, its note and MD&A units in one filing."""
+        table_patterns = ["%provision to write down inventor%", "%lower costs from%written down in prior periods%"]
+        note_patterns = ["%all tabular%dollar amounts%in %", "consolidated gross margin%"]
+        return self._bounded_source_rows(
+            sql.SQL(
+                "WITH item AS (SELECT payload - 'structured' AS payload,"
+                "(payload->>'ordinal')::int AS ordinal,lower(payload->>'text') AS body "
+                "FROM {} WHERE document_id=%s AND payload->>'section'='Item 7'),"
+                "bridge AS (SELECT ordinal FROM item WHERE payload->>'kind'='table' AND body LIKE ALL(%s)) "
+                "SELECT payload FROM item WHERE "
+                "(payload->>'kind'='text' AND body LIKE ANY(%s)) OR "
+                "EXISTS (SELECT 1 FROM bridge WHERE item.ordinal BETWEEN bridge.ordinal-1 AND bridge.ordinal) "
+                "ORDER BY ordinal LIMIT %s"
+            ).format(self.table("blocks")),
+            (document_id, table_patterns, note_patterns), 24,
+        )
+
     def source_segment_blocks(self, document_id, label):
         """Return complete annual table candidates and their preceding source notes."""
         return self._bounded_source_rows(

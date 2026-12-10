@@ -227,6 +227,122 @@ def verify_conversation_reports():
     return validated
 
 
+def verify_supervisor_report():
+    path = ROOT / "reports/public/financial-model-supervisor.json"
+    if not path.is_file():
+        return 0
+    report = json.loads(path.read_text())
+    assert report["schema_version"] == 1
+    axes = ("completeness", "truthfulness", "faithfulness", "relevance", "clarity")
+    cohort = ROOT / "data/evaluation/conversation_financial_draft"
+    dialogue_rows = [json.loads(line) for line in (cohort / "inputs.jsonl").read_text().splitlines()]
+    expected = {t["turn_id"] for row in dialogue_rows for t in row["turns"]}
+    expected.update(("CTRL-missing-baseline", "CTRL-ambiguous-issuer"))
+    independent = json.loads((ROOT / "data/evaluation/financial_routing/expectations.json").read_text())
+    probe_ids = {p["id"] for p in independent["probes"]}
+    expected.update(probe_ids)
+    rubric = ROOT / "specs/009-answer-evaluation/contracts/whole_answer_rubric.json"
+    config = ROOT / "configs/conversation-memory-evaluation.json"
+    runs = report["runs"]
+    assert {"initial", "targeted"} <= runs.keys() <= {"initial", "targeted", "release", "holdout"}
+    if {"release", "holdout"} <= runs.keys():
+        assert all(
+            runs["release"][key] == runs["holdout"][key]
+            for key in ("runtime_sha256", "config_sha256", "rubric_sha256", "publication_sha256", "facts")
+        )
+    for name, expected_count in (("release", len(expected)), ("holdout", 6)):
+        rerun = report["acceptance"][name]
+        status = rerun["run_status"]
+        assert rerun["planned_per_arm"] == expected_count
+        assert rerun["attempted"].keys() == {"B", "C"}
+        assert all(0 <= count <= expected_count for count in rerun["attempted"].values())
+        assert status in {"completed", "stopped", "pending"}
+        assert (status == "completed") == (name in runs)
+        if status == "completed":
+            assert all(count == expected_count for count in rerun["attempted"].values())
+    verified = 0
+    for name, run in runs.items():
+        assert run["rubric_sha256"] == sha256(rubric.read_bytes()).hexdigest()
+        assert run["config_sha256"] == sha256(config.read_bytes()).hexdigest()
+        if name in {"release", "holdout"}:
+            assert re.fullmatch(r"[a-f0-9]{64}", run["runtime_sha256"])
+        if name == "holdout":
+            assert re.fullmatch(r"[a-f0-9]{64}", run["holdout_sha256"])
+        cases = run["cases"]
+        case_ids = {case["id"] for case in cases}
+        assert len(case_ids) == len(cases)
+        if name in {"initial", "release"}:
+            assert case_ids == expected
+            assert {case["id"] for case in cases if case["cohort"] == "independent"} == probe_ids
+        elif name == "targeted":
+            assert len(case_ids) == 30 and case_ids <= expected
+            assert {case["id"] for case in cases if case["cohort"] == "independent"} == case_ids & probe_ids
+        else:
+            assert len(case_ids) == 6 and not case_ids & expected
+            assert all(case["cohort"] == "independent" for case in cases)
+        assert all(case["arms"].keys() == {"B", "C"} for case in cases)
+        assert all(case["answerable"] == (case["expected_outcome"] in {"answer", "partial_answer"}) for case in cases)
+        assert all(
+            re.fullmatch(r"[a-f0-9]{64}", arm["packet_sha256"])
+            for case in cases for arm in case["arms"].values()
+        )
+        assert all(
+            arm["outcome"] != "not_attempted" and type(arm["strict"]) is bool
+            for case in cases for arm in case["arms"].values()
+        )
+        assert run["cohorts"].keys() == (
+            {"all", "independent"} if name == "holdout" else {"all", "independent", "development"}
+        )
+        stage_keys = {"candidate", "coarse_top80", "shortlist", "context"}
+        assert all(
+            stage in stage_keys and 0 <= coverage <= 1
+            for case in cases for arm in case["arms"].values()
+            for stage, coverage in arm["source_span_coverage"].items()
+        )
+        paired = [
+            case for case in cases
+            if all("context" in arm["source_span_coverage"] for arm in case["arms"].values())
+        ]
+        assert run["paired_context_coverage"]["n"] == len(paired)
+        for arm in ("B", "C"):
+            context_values = [case["arms"][arm]["source_span_coverage"]["context"] for case in paired]
+            assert run["paired_context_coverage"]["macro"][arm] == (
+                round(mean(context_values), 4) if context_values else None
+            )
+            for key, summary in run["cohorts"].items():
+                selected = [c for c in cases if key == "all" or c["cohort"] == key]
+                arms = [c["arms"][arm] for c in selected]
+                row = summary[arm]
+                assert row["planned"] == len(arms)
+                assert row["attempted"] == sum(a["outcome"] != "not_attempted" for a in arms)
+                assert row["strict_pass"] == sum(a["strict"] for a in arms)
+                scores = [c["arms"][arm]["scores"] for c in selected if c["answerable"]]
+                assert len(scores) == row["answerable"]
+                assert all(len(s) == len(axes) and all(type(value) is int and 0 <= value <= 5 for value in s) for s in scores)
+                for i, axis in enumerate(axes):
+                    assert row["rubric"][axis] == (round(20 * mean(s[i] for s in scores), 2) if scores else None)
+                numbers = Counter(n for a in arms for n in a["numbers"])
+                assert row["numeric"] == {"expected": sum(numbers.values()), **numbers}
+                assert row["usage"]["provider_calls"] == sum(a["provider_calls"] for a in arms)
+                assert Decimal(row["usage"]["cost_usd"]) == sum(Decimal(a["cost_usd"]) for a in arms)
+                for stage in stage_keys:
+                    values = [a["source_span_coverage"][stage] for a in arms if stage in a["source_span_coverage"]]
+                    assert row["rag"][stage] == {
+                        "n": len(values), "macro_coverage": round(mean(values), 4) if values else None,
+                    }
+            verified += len(cases)
+    budget = report["budget"]
+    spent = sum(Decimal(run["settled_usd"]) for run in budget["phases"])
+    held = sum(Decimal(run["unresolved_usd"]) for run in budget["phases"])
+    assert spent == Decimal(budget["settled_usd"]) and held == Decimal(budget["unresolved_usd"])
+    assert all(
+        Decimal(phase["settled_usd"]) + Decimal(phase["unresolved_usd"]) <= Decimal(phase["cap_usd"])
+        for phase in budget["phases"]
+    )
+    assert spent + held <= Decimal(budget["cap_usd"]) == Decimal("3.00")
+    return verified
+
+
 def main():
     checked = 0
     for name in ("context", "rerank"):
@@ -302,6 +418,7 @@ def main():
                 "demo_citations_resolve": True,
                 "baseline_cases_recomputed": verify_baseline41(),
                 "conversation_cases_recomputed": verify_conversation_reports(),
+                "supervisor_attempts_recomputed": verify_supervisor_report(),
             }
         )
     )

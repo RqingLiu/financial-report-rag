@@ -40,6 +40,18 @@ MEASURES = (
 BUSINESS_TRANSLATIONS = {"数据中心": "Data Center"}
 VERSION = "verified-annual-segment-change-v1"
 
+BUSINESS_SCOPE_SUFFIX = re.compile(
+    r"(?:报告分部|经营分部|终端市场|分部|业务|产品线)$"
+    r"|\s+(?:(?:reportable|operating|business)\s+)?segment$"
+    r"|\s+(?:end[ -]market|business line|product line)$", re.IGNORECASE,
+)
+
+
+def business_label(scope):
+    """Extract a row label. The reported basis still comes from the source table."""
+    label = BUSINESS_SCOPE_SUFFIX.sub("", scope.strip()).strip()
+    return BUSINESS_TRANSLATIONS.get(label, label)
+
 
 @dataclass(frozen=True)
 class ComparableRow:

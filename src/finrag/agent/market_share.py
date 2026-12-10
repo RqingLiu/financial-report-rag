@@ -7,7 +7,7 @@ from decimal import Decimal
 from finrag.agent.presentation import rehydrate
 from finrag.agent.state import ResolvedIntent, TurnResult
 from finrag.answering.revenue_growth import table_values
-from finrag.answering.segment_change import BUSINESS_TRANSLATIONS, MEASURES, annual_business_row
+from finrag.answering.segment_change import MEASURES, annual_business_row, business_label
 from finrag.core.models import Filing
 from finrag.retrieval.context import complete_cited_blocks
 
@@ -111,11 +111,9 @@ def market_share_boundary(prepared, store):
         and catalog.by_id.get(item["document_id"])
         and catalog.by_id[item["document_id"]].form in {"10-K", "10-K/A"}
     }
-    scope = focus.business_scope.strip()
-    base_label = re.sub(r"(?:业务|终端市场|产品线|分部)$", "", scope).strip()
-    if not base_label:
+    label = business_label(focus.business_scope)
+    if not label:
         return None
-    label = BUSINESS_TRANSLATIONS.get(base_label, base_label)
     candidates = identify_disclosures(evidence, catalog, store.block_payloads, label)
     if set(candidates) != set(focus.tickers):
         return None

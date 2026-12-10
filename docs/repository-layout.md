@@ -1,6 +1,6 @@
 # 目录、模块和数据流
 
-主入口只有一条：`serving → agent → retrieval / answering`。入库单独运行；离线评测不参与在线回答。README 展示总图，本页用于逐文件找代码。
+服务入口在 `serving/`。单轮和普通多轮共用 `agent/` 下的研究图。启用 Supervisor 模式后，`financial/` 在同一会话入口派发财务和研究任务。入库、评测有独立命令。
 
 ## 文件职责
 
@@ -15,6 +15,12 @@
 | | `scope.py` / `scope_gate.py` | 解析原问里的财年和排除条件；在目录读取前处理少量明确无关请求 |
 | | `regroup.py` | 可选证据目标重组，默认关闭 |
 | | `reference.py` | 迁移期顺序流程对照；默认CLI/API不执行，不是自动故障回退 |
+| `financial/` | `workflow.py` | Supervisor 的规划、任务依赖、派发、回执检查与汇合 |
+| | `supervisor_skill.py` | 模型规划指令、Data/Research 交付协议和缺项复核 |
+| | `data_agent.py` / `tools.py` | 从批准的候选选择工具；用 Decimal 核对和计算 |
+| | `store.py` / `facts.py` | 解析来源锚点，支持限定财报范围的 PostgreSQL 读取 |
+| | `inventory_turnover.py` | 从已发布报表核对期间、库存和营业成本，计算库存周转天数 |
+| | `explanation.py` | 约束 Research 的解释任务和资料来源，审核回执中的引用与已交付金额 |
 | `ingestion/` | `acquire.py` | SEC pinned manifest 下载及校验 |
 | | `parse.py` | HTML → 文字/表格 block、DOM locator、规范字符区间 |
 | | `chunk.py` | block → chunk、source spans、token proxy、稳定配置 ID |
