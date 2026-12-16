@@ -2,13 +2,13 @@
 
 import re
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 DATE = re.compile(
     r"(?<!\d)(\d{4})\s*(?:[-/]|年)\s*(\d{1,2})\s*(?:[-/]|月)\s*(\d{1,2})(?:\s*[日号])?(?!\d)"
 )
 CUTOFF = re.compile(
-    r"(?<!财年)(?<!报告期)截止日|披露截止|公开截止|信息截至|资料截至|假设今天|"
+    r"(?<!财年)(?<!报告期)(?:截止日|截至日)|披露截止|公开截止|信息截至|资料截至|假设今天|"
     r"(?:信息|资料|披露)(?:范围|窗口)\s*(?:调整到|改回|改为|回到|回到原来的)?\s*截至|"
     rf"截至(?=\s*{DATE.pattern}\s*(?:以前|之前|为止)?\s*(?:已(?:经)?|所)?(?:公开|披露|发布))|"
     r"\b(?:disclosure|filing|information|document)\s+(?:cutoff|cut-off|as of)\b|"
@@ -93,7 +93,41 @@ def days(text):
     return counts.get(tens, 1) * 10 + counts.get(units, 0)
 
 
+# Normalize human-readable dates before splitting on commas. Only interpret a
+# date as a publication boundary with explicit disclosure language.
+NAMED_DATE = re.compile(r"\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b")
+PUBLISHED = re.compile(r"公开|披露|发布|\b(?:published|filed|available)\b", re.IGNORECASE)
+BOUNDARY = re.compile(r"(?:及?以前|及?之前|及?为止|不晚于)|\b(?:by|before|no later than|nothing published after)\b", re.IGNORECASE)
+
+
+def numeric_date(match):
+    for fmt in ("%B %d %Y", "%b %d %Y"):
+        try:
+            return datetime.strptime(" ".join(match.groups()), fmt).date().isoformat()
+        except ValueError:
+            pass
+    return match.group()
+
+
+def confirms_existing_date(question, quote, effective):
+    """An isolated date clause can confirm a known date but cannot set or move it."""
+    if quote not in question or question.count(quote) != 1:
+        return False
+    text = NAMED_DATE.sub(numeric_date, question)
+    clause = NAMED_DATE.sub(numeric_date, quote).strip()
+    dates = list(DATE.finditer(text))
+    if len(dates) != 1 or dates[0].group() not in clause:
+        return False
+    # Never accept just the date substring in an exclusive or negated condition.
+    if clause not in (s.strip() for s in re.split(r"[，,；;。！？?\n]", text)):
+        return False
+    if not re.fullmatch(rf"(?:截至|站在|as of)\s*{DATE.pattern}", clause, re.IGNORECASE):
+        return False
+    return tuple(map(int, dates[0].groups())) == (effective.year, effective.month, effective.day)
+
+
 def resolve_cutoff(question, previous, *, locked=False, previous_turn=None):
+    question = NAMED_DATE.sub(numeric_date, question)
     changes = []
     reuse_source = None
     for clause in re.split(r"[，,；;。！？?\n]", question):
@@ -102,18 +136,23 @@ def resolve_cutoff(question, previous, *, locked=False, previous_turn=None):
                 return CutoffDecision(previous, previous, "negated_cutoff_change", clause.strip(), True)
             reuse_source = reuse.group()
         marker = CUTOFF.search(clause)
-        if not marker:
+        publication_bound = PUBLISHED.search(clause) and BOUNDARY.search(clause) and DATE.search(clause)
+        if not marker and not publication_bound:
             continue
-        text = clause[marker.start() :].strip()
+        text = clause.strip() if publication_bound else clause[marker.start():].strip()
         explicit, relative = list(DATE.finditer(text)), list(DELTA.finditer(text))
-        if preceding := DATE_AS_CUTOFF.search(clause[: marker.start()]):
+        if marker and (preceding := DATE_AS_CUTOFF.search(clause[: marker.start()])):
             explicit.append(preceding)
             text = clause[preceding.start() :].strip()
         if (explicit or relative) and NEGATION.search(clause):
             return CutoffDecision(previous, previous, "negated_cutoff_change", clause.strip(), True)
         try:
             if len(explicit) == 1 and not relative:
-                changes.append((date(*map(int, explicit[0].groups())), "explicit_date", text, None))
+                value = date(*map(int, explicit[0].groups()))
+                if publication_bound and (re.search(r"(?<!or )\bbefore\s*$", text[:explicit[0].start()], re.IGNORECASE)
+                                          or re.match(r"\s*之前", text[explicit[0].end():])):
+                    value -= timedelta(days=1)
+                changes.append((value, "explicit_date", text, None))
             elif len(relative) == 1 and not explicit:
                 item = relative[0]
                 n = days(item["n1"] or item["n2"])

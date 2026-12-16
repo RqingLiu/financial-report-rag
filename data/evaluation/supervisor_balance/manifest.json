@@ -1,0 +1,12 @@
+{
+  "version": "supervisor-balance-v1-review-draft",
+  "include_frozen_controls": false,
+  "file_sha256": {
+    "inputs.jsonl": "6b713a249358bec580326d691ec41f46d3bc039f0e4e9795f3b4587c70178f74",
+    "labels.jsonl": "67a61539486d568e1905b14072fbf503e53f0c3423fb48b229143da18e089d9d",
+    "source_catalog.jsonl": "ec1798f96cacd0dfd526e806ccfbf74cb0867ca30c11d6059a0d9a77b73e4feb"
+  },
+  "review_status": "source_checked_pending_independent_review",
+  "rubric_sha256": "a4b76a2baf231dfad0a9d56a1227dd825d0ff623af2623c4c5cc827ad2c6b23c",
+  "origin": "Authored supplemental questions grounded in the local published SEC annual filings"
+}

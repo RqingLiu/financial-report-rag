@@ -223,7 +223,7 @@ def comparable_answer(prepared, store, *, temporary_reuse=False):
             )
             if any(row.basis != basis or row.source_pin != saved.source_pin for row in alternatives):
                 return None
-        parts = tuple(basis.business_scope.split(" + "))
+        parts = tuple(basis.business_members) or tuple(basis.business_scope.split(" + "))
         base_year, ticker = basis.base_fiscal_year, basis.ticker
         year = base_year + 1
         focus = context.latest_focus
@@ -249,7 +249,7 @@ def comparable_answer(prepared, store, *, temporary_reuse=False):
         return None
     if base:
         text = f"按 {' 与 '.join(parts)} 合并分部的经营利润口径，FY{base_year} 重述基准为 **{original:,f} {unit}**[E1]。已保存这个分部范围、指标和基准财年。"
-        basis = ComparisonBasis(ticker=ticker, metric=METRIC, business_scope=" + ".join(parts),
+        basis = ComparisonBasis(ticker=ticker, metric=METRIC, business_scope=" + ".join(parts), business_members=list(parts),
                                 base_fiscal_year=base_year, presentation="restated", source_document_id=doc.id, unit=unit)
         years, reason = [base_year], "verified_restated_group_baseline"
     elif temporary and temporary[0] == "amount":
@@ -266,7 +266,7 @@ def comparable_answer(prepared, store, *, temporary_reuse=False):
         basis = None
         years, reason = [year, base_year], TEMPORARY_CHANGE if temporary else "verified_restated_group_difference"
     intent = ResolvedIntent(
-        question=request.question, tickers=[ticker], metric=METRIC, business_scope=" + ".join(parts),
+        question=request.question, tickers=[ticker], metric=METRIC, business_scope=" + ".join(parts), business_members=list(parts),
         fact_years=years, unit=unit,
         history_source_turn_ids=[source_turn] if base or temporary else [],
         comparison_source_turn_id=None if base or temporary else source_turn,

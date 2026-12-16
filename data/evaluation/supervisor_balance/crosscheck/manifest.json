@@ -1,0 +1,18 @@
+{
+  "version": "supervisor-crosscheck-v1",
+  "include_frozen_controls": false,
+  "file_sha256": {
+    "inputs.jsonl": "37e9ad6d5d79465aab8a5fd1df4e7aff98be82735484f706779d1914d54a819e",
+    "labels.jsonl": "98097f2c14167544bdf89da2a520726375237a9e7146cc60beb7a92dd5fd1b62",
+    "source_catalog.jsonl": "ed0b35e903a279eef1524efd6f9da384fae0784f34a89bfbfdb6dc3e1c9a563f"
+  },
+  "review_status": "source_checked_pending_independent_review",
+  "rubric_sha256": "a4b76a2baf231dfad0a9d56a1227dd825d0ff623af2623c4c5cc827ad2c6b23c",
+  "base_dataset_manifest_sha256": "d82bfd3f02e791f9c0168c056019056747a8f5c4ef70425b42c088afa04232bf",
+  "origin": "Sealed after development on the previous confirmation questions. Source-backed examples from published 10-K filings.",
+  "prior_suite_sha256": {
+    "acceptance_extension": "be19689dc1eaa605db21504aac5b2df13f9f78cc8c02a1f7d0d1bfac63c7dd5b",
+    "data_worker_development": "34c8cef8cb672c91c1e8c183231ecb141c4c9756bf03bb8a965cf957f30005c2",
+    "confirmation": "eeaacc2dee25138d4bc0900c19a6e50340afe0432b3d2e6ec46652e8a3e38a7f"
+  }
+}

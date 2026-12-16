@@ -1,0 +1,59 @@
+{
+  "version": "dialogue-quality-1",
+  "rubric_sha256": "a4b76a2baf231dfad0a9d56a1227dd825d0ff623af2623c4c5cc827ad2c6b23c",
+  "primary": "unrounded_equal_expected_route_mean",
+  "routes": [
+    "data",
+    "research",
+    "mixed"
+  ],
+  "dimensions": [
+    "completeness",
+    "truthfulness",
+    "faithfulness",
+    "relevance",
+    "clarity"
+  ],
+  "development": {
+    "min_answerable_per_route": 12,
+    "min_boundary": 4,
+    "dimension_exclusive_floor": 80,
+    "delivery_min": 0.95,
+    "numeric_min": 0.95,
+    "strict_min": 0.9,
+    "boundary_min": 1.0,
+    "max_material_errors": 0,
+    "max_cutoff_violations": 0,
+    "max_reference_failures": 0,
+    "strict_answer_dimension_min": 3,
+    "min_each_route_dimension_exclusive": 80,
+    "minimum_dialogue_pass_rate": 0.8
+  },
+  "promotion_additional": {
+    "independent_unexposed_dialogues": true,
+    "human_review_required": true,
+    "minimum_winning_dimensions_against_each_reference": 3,
+    "references": [
+      "single",
+      "released"
+    ],
+    "numeric_min": 1.0,
+    "delivery_min": 1.0,
+    "max_token_p50_p95_multiple_of_single": 1.2,
+    "regression_min_strict_63": 60,
+    "regression_required_numbers_24": 24,
+    "operational_readiness_separate": true
+  },
+  "component_questions": {
+    "memory": "Did the turn retain only applicable prior entities, periods, corrections and baselines, with valid lineage?",
+    "decision": "Did the system answer, give a limited answer, clarify or decline as required, without guessing?",
+    "native_plan": "Before repair, did the initial proposal or verified shortcut cover the intended tasks, actors, basis and dependencies without extra work?",
+    "effective_plan": "After validation and fallback, were the required tasks and ownership correct?",
+    "data": "Did the financial tool deliver every requested metric with correct source edition, period, unit, operation and sign?",
+    "research": "Does the supplied context support each required explanation at the correct entity and period?",
+    "join": "Did synthesis bind all and only the requested subjects and facts, including comparison winners, without conflicting duplication?",
+    "generation": "Did the delivered answer retain every required supported point without unrelated material or invented limitations?",
+    "support": "Do the actual cited passages or linked operands support all substantive claims and calculations?"
+  },
+  "scenario_manifest_sha256": "5e433dc23cceed5e6c981be47f115164b3f92695276676777f16672e3de96f0d"
+}

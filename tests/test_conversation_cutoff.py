@@ -20,12 +20,14 @@ from finrag.serving.config import ServingConfig
         ("披露截止日提前两天，这份报告还能用吗？", "2024-02-28", "relative_days"),
         ("Move the disclosure cutoff 2 days later.", "2024-03-03", "relative_days"),
         ("将信息截止日改为 2024/02/29", "2024-02-29", "explicit_date"),
+        ("把资料截至日移到 2024 年 2 月 29 日，再查现金流", "2024-02-29", "explicit_date"),
         ("以 2024年2月29日 为信息截止日，这份年报可用吗？", "2024-02-29", "explicit_date"),
         ("只使用截至 2024/02/29 所公开的资料，查营业收入", "2024-02-29", "explicit_date"),
         ("信息范围改回截至 2024-02-29，查现金流", "2024-02-29", "explicit_date"),
         ("Only consider filings published by 2024-02-29.", "2024-02-29", "explicit_date"),
         ("截至 2023 年 12 月 31 日的现金余额", "2024-03-01", "conversation_default"),
         ("财年截止日 2023 年 12 月 31 日的收入", "2024-03-01", "conversation_default"),
+        ("财年截至日 2023 年 12 月 31 日的收入", "2024-03-01", "conversation_default"),
         ("截止日推迟几天", "2024-03-01", "unresolved_cutoff_change"),
         ("不要把信息截止日推迟两天", "2024-03-01", "negated_cutoff_change"),
         ("披露截止日改为 2024-02-30", "2024-03-01", "invalid_cutoff_date"),
@@ -131,3 +133,18 @@ def test_prior_filing_must_match_confirmed_report_year(monkeypatch, tmp_path):
     assert data["agent"]["outcome"] == "clarification_required"
     assert not data.get("metadata_response")
     assert not data.get("search_records")
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    ("只看 2025 年 5 月 10 日及以前披露的资料", "2025-05-10"),
+    ("只看 2025 年 5 月 10 日之前公开的材料", "2025-05-09"),
+    ("Use filings published before March 1, 2024", "2024-02-29"),
+    ("Only use documents available on or before March 1, 2024", "2024-03-01"),
+    ("2025年5月10日的存货金额", "2026-05-01"),
+])
+def test_publication_boundary_and_fact_date(query, expected):
+    from datetime import date
+
+    from finrag.agent.conversation_cutoff import resolve_cutoff
+
+    assert resolve_cutoff(query, date(2026, 5, 1)).effective.isoformat() == expected

@@ -140,7 +140,7 @@ class MockConversationPolicy:
             else "retrieve_missing"
         )
         history = self.repository.history(conversation.id, self.owner_id, limit=100)
-        previous = [t.id for t in history if t.status == "completed"]
+        previous = [t.id for t in history if t.eligible_for_context]
         # No history-summary model; source IDs provide audit provenance only.
         return PreparedTurn(
             Request(
@@ -210,7 +210,7 @@ class MockConversationPolicy:
         history = self.repository.history(turn.conversation_id, self.owner_id, limit=100)
         prior = {}
         for old in history:
-            for ref in old.result.evidence if old.result else []:
+            for ref in old.result.evidence if old.can_update_context and old.result else []:
                 prior[(ref.source_turn_id, ref.block_id, ref.start, ref.end)] = ref
         accepted, checks = [], []
         with observed(

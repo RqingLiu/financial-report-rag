@@ -62,7 +62,7 @@ On 2026-10-26 an explicit experimental path added metadata-catalog QueryPlan, bo
 - `plan.md` records design and `tasks.md` tracks delivery. Notion proposals become commitments only when included in a feature's scope.
 - Latest user instructions take precedence. Record/resolve source conflicts; planning text is not proof of implementation.
 
-Sources: [Notion v0.9 sections 5.3, 5.4, 6, 7, read 2026-10-25](https://app.notion.com/p/Agent-3f6fda5b0ede808b9b60cee10e298cee), and historical README sections 5, 8, 9, 10.
+Sources: Notion v0.9 sections 5.3, 5.4, 6, 7, read 2026-10-25, and historical README sections 5, 8, 9, 10.
 
 ## Development Workflow and Quality Gates
 

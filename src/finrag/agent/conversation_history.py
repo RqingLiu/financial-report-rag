@@ -89,7 +89,26 @@ class HistoryRecovery:
             span["outputs"] = decision.model_dump(mode="json")
             return context, decision if decision.route == "clarify" else None
 
-    def _resolve(self, request, context, catalog, model, recent, used_tokens):
+    def recover(self, request, context, catalog, model, trace, lookup):
+        """The Supervisor already routed this request. Never ask a second router."""
+        context, used = bound_recent_context(context)
+        with trace.stage("conversation_history", {
+            "mode": self.mode, "source": "supervisor", "request": lookup.model_dump(mode="json"),
+            "window_proxy_tokens": used,
+        }) as span:
+            visible = {row.turn_id for row in context.recent_users}
+            recent = [t for t in self.recent if t.id in visible and t.eligible_for_context
+                      and t.conversation_id == self.turn.conversation_id and t.sequence < self.turn.sequence]
+            if not lookup.quote.strip() or lookup.quote not in request.question:
+                decision = HistoryDecision(route="clarify", reason="unbound_history_quote")
+            elif not recent or (lookup.recent_anchor_id and lookup.recent_anchor_id not in {t.id for t in recent}):
+                decision = HistoryDecision(route="clarify", reason="history_anchor_unavailable")
+            else:
+                context, decision = self._resolve(request, context, catalog, model, recent, used, lookup=lookup)
+            span["outputs"] = decision.model_dump(mode="json")
+            return context, decision
+
+    def _resolve(self, request, context, catalog, model, recent, used_tokens, *, lookup=None):
         scope = request.confirmed_context or {}
         explicit = catalog.mentions(request.question)
         confirmed = {c["ticker"] for c in scope.get("companies") or []}
@@ -98,7 +117,7 @@ class HistoryRecovery:
         allowed = (explicit or confirmed or catalog.companies.keys()) - set(
             scope.get("excluded_tickers", [])
         )
-        receipt = model_receipt(
+        receipt = HistoryRoute(action="history", need=lookup) if lookup is not None else model_receipt(
             model, ROUTING_PROMPT,
             {
                 "question": request.question, "as_of": str(request.as_of),
@@ -117,13 +136,19 @@ class HistoryRecovery:
 
         @lru_cache(maxsize=1)
         def older(boundary):
-            return self.read_older(boundary, ARCHIVE_TURNS)
+            # Filter before any model payload, not just when validating its answer.
+            return [row for row in self.read_older(boundary, ARCHIVE_TURNS)
+                    if row.conversation_id == self.turn.conversation_id and row.eligible_for_context
+                    and row.sequence < boundary][-ARCHIVE_TURNS:]
 
         def summarize(through):
             rows = older(through + 1)
+            if not rows:
+                return None
             if (
-                through > ARCHIVE_TURNS and (not rows or rows[0].sequence > 1)
-                and any(term in request.question.casefold() for term in OPENING_REFERENCE)
+                through > ARCHIVE_TURNS and rows[0].sequence > 1
+                and (lookup.from_start if lookup is not None else
+                     any(term in request.question.casefold() for term in OPENING_REFERENCE))
             ):
                 return None
             return model_receipt(
@@ -141,7 +166,7 @@ class HistoryRecovery:
         decision = resolve_history(
             self.turn, recent, need, summary=summarize if self.mode == "summary" else None,
             older=older if self.mode == "summary" else None,
-            available_summary_tokens=min(600, 2000 - used_tokens),
+            available_summary_tokens=min(600, 2000 - used_tokens), verified_reference=lookup is not None,
         )
         if decision.anchor_id:
             records = older(min(t.sequence for t in recent)) if decision.route == "summary" else recent

@@ -5,9 +5,9 @@ import copy
 import json
 import re
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
-from threading import Event
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -27,6 +27,7 @@ from finrag.agent.conversation_mock import SCENARIOS, MockConversationPolicy
 from finrag.agent.planner import Contract
 from finrag.agent.state import TurnInput
 from finrag.core.files import atomic_json, digest
+from finrag.serving.admission import request_key
 from finrag.serving.conversations import ConversationConflict, ConversationRepository
 from finrag.serving.resources import resources
 
@@ -82,12 +83,20 @@ def offline_factory(dsn, root, schema="finrag_conversations"):
 
 def live_factory(
     dsn, root, config, schema=LIVE_SCHEMA, *, memory_policy=None, operation_budget=None,
-    financial_workflow=None,
+    financial_workflow=None, strict_opening=False, short_policy=None, synthesis="legacy",
 ):
+    if synthesis not in {"direct", "legacy"} or (synthesis == "direct" and (
+            financial_workflow != "supervisor" or short_policy != "bounded" or memory_policy != "window")):
+        raise ValueError("invalid_live_synthesis")
     if config.engine != "langgraph":
         raise ValueError("live_conversations_require_langgraph")
     if memory_policy not in {None, "window", "summary"}:
         raise ValueError("unknown_conversation_memory_policy")
+    if short_policy is not None and (strict_opening or financial_workflow != "supervisor"
+                                     or short_policy not in {"single", "bounded"}):
+        raise ValueError("invalid_short_dialogue_experiment")
+    if strict_opening and financial_workflow != "supervisor":
+        raise ValueError("strict_opening_requires_supervisor")
     if financial_workflow not in {None, "tools", "supervisor"}:
         raise ValueError("unknown_financial_workflow")
     traces = PrivateTraces(root)
@@ -114,6 +123,27 @@ def live_factory(
                     ))
                     return repo.recent_history(turn.conversation_id, owner_id, before=boundary, limit=limit)
 
+            if short_policy and turn.input.interaction == "message":
+                origins = {prepared.peer_turn_id}
+                if prepared.saved_comparison:
+                    origins.add(prepared.saved_comparison.confirmed_in_turn_id)
+                missing = origins - {None, *(row.id for row in prepared.recent_turns)}
+                if missing:
+                    archived = []
+                    with trace.stage("load_history_refs", {"requested": sorted(missing)}) as stage:
+                        for origin in sorted(missing):
+                            control.before_sql()
+                            with repo.connection.transaction():
+                                repo.connection.execute("SELECT set_config('statement_timeout', %s, true)", (
+                                    str(control.sql_timeout_ms(config.sql_timeout_ms)),
+                                ))
+                                try:
+                                    archived.append(repo.turn(turn.conversation_id, owner_id, origin))
+                                except ConversationConflict as exc:
+                                    if str(exc) != "turn_not_found":
+                                        raise
+                        stage["outputs"] = {"loaded": [row.id for row in archived]}
+                    prepared = replace(prepared, archived_refs=tuple(archived))
             if memory_policy:
                 recovery = HistoryRecovery(memory_policy, turn, prepared.recent_turns, read_older)
             with ExitStack() as stack:
@@ -140,6 +170,7 @@ def live_factory(
 
                     executor = FinancialTurnExecutor(
                         executor, supervised=financial_workflow == "supervisor", read_older=read_older,
+                        strict_opening=strict_opening, short_policy=short_policy, synthesis=synthesis,
                         parallel_reader=parallel_read if financial_workflow == "supervisor" else None,
                     )
                 return executor(prepared, turn, trace, control)
@@ -148,6 +179,7 @@ def live_factory(
             yield SimpleNamespace(
                 repository=repo,
                 owner_id=owner_id,
+                financial_workflow=financial_workflow,
                 traces=traces,
                 coordinator=ConversationCoordinator(
                     repo,
@@ -163,6 +195,10 @@ def live_factory(
         finally:
             repo.close()
 
+    factory.workflow = {
+        "architecture": financial_workflow or "research", "synthesis": synthesis,
+        "memory": memory_policy, "planning": short_policy, "chat": config._browser_chat,
+    }
     return factory
 
 
@@ -192,6 +228,7 @@ def register_conversations(app, gate, factory, finished, *, live=False):
         return {
             "mode": "live_conversation" if live else "offline_mock",
             "paid_calls_enabled": live,
+            "workflow": getattr(factory, "workflow", None) if live else None,
             "scenarios": [] if live else SCENARIOS,
         }
 
@@ -258,41 +295,40 @@ def register_conversations(app, gate, factory, finished, *, live=False):
         except Exception as exc:  # noqa: BLE001
             translate(exc)
 
-    @app.post("/conversations/{cid}/turns/{tid}/cancel")
-    def cancel(cid: str, tid: str, request: Request):
-        who, _ = owner(request)
+    def owned_turn(cid, who, tid):
         try:
             with factory(who) as service:
-                service.repository.turn(cid, who, tid)
+                return service.repository.turn(cid, who, tid)
         except Exception as exc:  # noqa: BLE001
             translate(exc)
-        signal = app.state.cancellations.get(tid)
-        if signal:
-            signal.set()
-        return {"turn_id": tid, "status": "cancellation_requested" if signal else "not_running"}
+
+    @app.post("/conversations/{cid}/turns/{tid}/cancel")
+    async def cancel(cid: str, tid: str, request: Request):
+        who, _ = owner(request)
+        record = await run_in_threadpool(owned_turn, cid, who, tid)
+        active = record.status == "running" and await gate.cancel_async(
+            request_key("turn", who, cid, record.input.client_key), app.state.cancellations.get(tid)
+        )
+        return {"turn_id": tid, "status": "cancellation_requested" if active else "not_running"}
 
     @app.post("/conversations/{cid}/turns/stream")
     async def stream(cid: str, message: TurnInput, request: Request):
         who, _ = owner(request)
-        gate.acquire()
+        cancel_signal = await gate.acquire_async(request_key("turn", who, cid, message.client_key))
 
-        # Admission completes before StreamingResponse or dispatch: conflicts are HTTP 409.
-        def admit():
-            with factory(who) as service:
-                return service.repository.admit(cid, who, message)
-
-        try:
-            admitted = await run_in_threadpool(admit)
-        except Exception as exc:  # noqa: BLE001
-            gate.slots.release()
-            translate(exc)
-        receipt, token = admitted
-        queue = asyncio.Queue(maxsize=256)
         loop = asyncio.get_running_loop()
+        queue = asyncio.Queue(maxsize=256)
         disconnected = False
-        cancel_signal = Event()
-        if token:
-            app.state.cancellations[receipt.id] = cancel_signal
+        admission = loop.create_future()
+        owned_id = None
+
+        def accepted(turn, duplicate):
+            nonlocal owned_id
+            if not duplicate:
+                owned_id = turn.id
+                app.state.cancellations[turn.id] = cancel_signal
+            if not admission.cancelled():
+                admission.set_result((turn, duplicate))
 
         def enqueue(kind, payload):
             if disconnected:
@@ -301,46 +337,63 @@ def register_conversations(app, gate, factory, finished, *, live=False):
                 queue.get_nowait()
             queue.put_nowait((kind, payload))
 
-        def on_event(kind, row):
-            # Detach synchronously; observers never receive live mutable business state.
-            payload = copy.deepcopy(row)
-            payload.update(conversation_id=cid, turn_id=receipt.id)
-            loop.call_soon_threadsafe(enqueue, kind, payload)
-
         def execute():
+            # The worker owns the slot and repository even if the HTTP waiter
+            # disappears while the database is committing the admission.
             with factory(who) as service:
+                admitted = service.repository.admit(cid, who, message)
+                turn, token = admitted
+                loop.call_soon_threadsafe(accepted, turn, token is None)
+
+                def on_event(kind, row):
+                    payload = copy.deepcopy(row)
+                    payload.update(conversation_id=cid, turn_id=turn.id)
+                    loop.call_soon_threadsafe(enqueue, kind, payload)
+
                 if token:
                     service.coordinator.submit(
                         cid,
                         who,
                         message,
                         admitted=admitted,
-                        cancelled=cancel_signal.is_set,
+                        cancelled=lambda: cancel_signal.is_set() or app.state.stopping.is_set(),
                         on_event=on_event,
                     )
-                return turn_snapshot(service, cid, receipt.id)
+                return turn_snapshot(service, cid, turn.id)
 
         async def worker():
             try:
                 data = await run_in_threadpool(execute)
                 enqueue("result", data)
-            except Exception:  # noqa: BLE001 — status endpoint still owns the durable receipt.
-                enqueue(
-                    "failure",
-                    {
-                        "conversation_id": cid,
-                        "turn_id": receipt.id,
-                        "error": "conversation_execution_unavailable",
-                    },
-                )
+            except Exception as exc:  # noqa: BLE001 — never send database exception text.
+                if not admission.done():
+                    admission.set_exception(exc)
+                elif not admission.cancelled():
+                    enqueue(
+                        "failure",
+                        {
+                            "conversation_id": cid,
+                            "turn_id": admission.result()[0].id,
+                            "error": "conversation_execution_unavailable",
+                        },
+                    )
             finally:
-                if token:
-                    app.state.cancellations.pop(receipt.id, None)
-                gate.slots.release()
+                if owned_id:
+                    app.state.cancellations.pop(owned_id, None)
+                cancel_signal.release()
 
         task = asyncio.create_task(worker())
         app.state.workers.add(task)
         task.add_done_callback(finished)
+        try:
+            # Wait for the transaction before issuing HTTP 200. A conflict is 409.
+            receipt, duplicate = await admission
+        except asyncio.CancelledError:
+            disconnected = True
+            cancel_signal.set()
+            raise
+        except Exception as exc:  # noqa: BLE001
+            translate(exc)
 
         async def events():
             nonlocal disconnected
@@ -351,7 +404,7 @@ def register_conversations(app, gate, factory, finished, *, live=False):
                         {
                             "conversation_id": cid,
                             "turn_id": receipt.id,
-                            "duplicate": token is None,
+                            "duplicate": duplicate,
                             "status": receipt.status,
                         }
                     )
@@ -368,7 +421,7 @@ def register_conversations(app, gate, factory, finished, *, live=False):
                         break
             finally:
                 disconnected = True
-                if token:
+                if not duplicate:
                     cancel_signal.set()
 
         return StreamingResponse(

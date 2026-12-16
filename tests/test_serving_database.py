@@ -207,8 +207,14 @@ def test_preflight_rejects_conflict_and_aliases_are_metadata(fixture):
     f, b, c = record(store)
     store.publish(f, [b], [c], [[1, 0, 0, 0]])
     assert store.preflight(f)["status"] == "unchanged"
-    assert store.register_aliases("NEWCO", ["新公司"])["documents"] == 1
-    assert store.catalog().mentions("新公司收入") == {"NEWCO"}
+    from finrag.agent.policy import RunControl, RunPolicy, bind_control
+
+    with bind_control(RunControl("alias-publication", RunPolicy())):
+        before = store.catalog()
+        assert before.mentions("新公司收入") == set()
+        assert store.catalog() is before
+        assert store.register_aliases("NEWCO", ["新公司"])["documents"] == 1
+        assert store.catalog().mentions("新公司收入") == {"NEWCO"}
     from finrag.core.config import ROOT
 
     # Same document ID but different source metadata/hash must fail without a provider call.
@@ -363,3 +369,194 @@ def test_published_conversation_source_adapter_reads_current_block_and_chunk(fix
         date(2026, 11, 16),
         relevant=True,
     )["accepted"]
+
+
+def test_probe_needs_usable_publication_and_requested_ann(fixture):
+    from finrag.serving.readiness import check_index
+
+    store = fixture
+    assert not check_index(store, financial=False)["published_index"]
+    filing, block, chunk = record(store)
+    store.publish(filing, [block], [chunk], [[1, 0, 0, 0]])
+    assert all(check_index(store, financial=False).values())
+    store.config = store.config.model_copy(update={"vector_search": "hnsw"})
+    assert not check_index(store, financial=False)["vector_search"]
+    store.build_ann("hnsw")
+    assert all(check_index(store, financial=False).values())
+
+
+@pytest.mark.parametrize("case", ["duplicate", "distance", "partial"])
+def test_readiness_and_search_reject_incompatible_anns(fixture, case):
+    from finrag.serving.readiness import check_index
+
+    store = fixture
+    filing, block, chunk = record(store)
+    store.publish(filing, [block], [chunk], [[1, 0, 0, 0]])
+    store.config = store.config.model_copy(update={"vector_search": "hnsw"})
+    if case == "duplicate":
+        store.build_ann()
+    op = sql.SQL("vector_l2_ops") if case == "distance" else sql.SQL("vector_cosine_ops")
+    where = sql.SQL(" WHERE dl>0") if case == "partial" else sql.SQL("")
+    store.connection.execute(sql.SQL(
+        "CREATE INDEX alternate ON {} USING hnsw(embedding {}){}"
+    ).format(store.table("chunks"), op, where))
+    assert not check_index(store, financial=False)["vector_search"]
+    with pytest.raises(ServingError, match="requested_ann_index_not_available"):
+        store.search(store.index_id, [filing.id], "2026-01-01", 1, vector=[1, 0, 0, 0])
+
+
+def test_release_check_detects_corrupt_payload_content_and_counts(fixture, tmp_path):
+    from finrag.serving.publication_audit import verify_publication
+
+    store = fixture
+    raw = b"Local verification fixture"
+    for year in (2022, 2023):
+        filing, block, chunk = record(store, f"doc-{year}", year)
+        filing = filing.model_copy(update={"sha256": digest(raw)})
+        (tmp_path / f"{filing.id}.html").write_bytes(raw)
+        store.publish(filing, [block], [chunk], [[1, 0, 0, 0]])
+    result = verify_publication(store, tmp_path)
+    assert result["ok"] and result["documents"] == result["chunks"] == 2
+    assert result["facts"] is None
+    store.connection.execute(sql.SQL(
+        "UPDATE {} SET content='changed', dl=dl+1 WHERE id=%s"
+    ).format(store.table("chunks")), (chunk.id,))
+    store.connection.execute(sql.SQL(
+        "UPDATE {} SET payload=jsonb_set(payload,ARRAY['text'],to_jsonb('other'::text)) WHERE id=%s"
+    ).format(store.table("blocks")), (block.id,))
+    (tmp_path / f"{filing.id}.html").write_bytes(b"changed")
+    after = verify_publication(store, tmp_path)
+    assert not after["ok"]
+    assert {k for k, ok in after["checks"].items() if not ok} == {
+        "index_counts", "signatures", "chunk_rows", "sources"
+    }
+    assert verify_publication(store, tmp_path) == after
+
+
+@pytest.mark.corpus
+def test_release_check_requires_all_financial_rows_to_match_their_sources(fixture):
+    from finrag.core.config import ROOT
+    from finrag.core.files import read_jsonl
+    from finrag.financial.store import publish_facts
+    from finrag.serving.publication_audit import verify_publication
+
+    store = fixture
+    archive = ROOT / "data/raw"
+    filing = next(Filing.model_validate(row) for row in read_jsonl(ROOT / "data/sources.jsonl")
+                  if row["form"] == "10-K")
+    _, block, chunk = record(store, filing.id)
+    store.publish(filing, [block], [chunk], [[1, 0, 0, 0]])
+    n = publish_facts(store, filing, (archive / f"{filing.id}.html").read_bytes(), store.catalog())
+    result = verify_publication(store, archive, financial=True)
+    assert result["ok"] and result["facts"] == n > 1
+    table = store.table("financial_facts")
+    store.connection.execute(sql.SQL(
+        "UPDATE {} SET fact_fy=fact_fy+1 WHERE anchor=(SELECT min(anchor) FROM {})"
+    ).format(table, table))
+    changed = verify_publication(store, archive, financial=True)
+    assert not changed["checks"]["financial_facts"] and changed["facts"] == n
+    store.connection.execute(sql.SQL("DELETE FROM {} WHERE anchor=(SELECT min(anchor) FROM {})").format(table, table))
+    missing = verify_publication(store, archive, financial=True)
+    assert not missing["ok"] and missing["facts"] == n - 1
+
+
+def test_release_check_detects_offsetting_lengths_and_config_drift(fixture, tmp_path):
+    from finrag.serving.publication_audit import verify_publication
+
+    store = fixture
+    raw = b"Filing for index drift check"
+    for year in (2022, 2023):
+        filing, block, chunk = record(store, f"doc-{year}", year)
+        filing = filing.model_copy(update={"sha256": digest(raw)})
+        (tmp_path / f"{filing.id}.html").write_bytes(raw)
+        store.publish(filing, [block], [chunk], [[1, 0, 0, 0]])
+    assert verify_publication(store, tmp_path)["ok"]
+    store.connection.execute(sql.SQL(
+        "UPDATE {} SET dl=dl+CASE WHEN id=%s THEN 1 ELSE -1 END"
+    ).format(store.table("chunks")), (chunk.id,))
+    store.connection.execute(sql.SQL(
+        "UPDATE {} SET config=jsonb_set(config,ARRAY['dimension'],'11'::jsonb)"
+    ).format(store.table("indexes")))
+    after = verify_publication(store, tmp_path)
+    assert not after["ok"] and after["checks"]["index_counts"]
+    assert not after["checks"]["chunk_rows"] and not after["checks"]["index_config"]
+
+
+@pytest.mark.parametrize("change", ["term_swap", "missing", "injected", "statistics"])
+def test_publication_audit_checks_retrieval_rows(fixture, tmp_path, change):
+    from finrag.serving.publication_audit import verify_publication
+
+    store = fixture
+    raw = b"lexical audit fixture"
+    filing, block, chunk = record(store)
+    filing = filing.model_copy(update={"sha256": digest(raw)})
+    (tmp_path / f"{filing.id}.html").write_bytes(raw)
+    store.publish(filing, [block], [chunk], [[1, 0, 0, 0]])
+    assert verify_publication(store, tmp_path)["ok"]
+    statement = {
+        "term_swap": "UPDATE {p} SET tf=3-tf WHERE term IN ('inventory','revenue')",
+        "missing": "DELETE FROM {p} WHERE term='inventory'",
+        "injected": "INSERT INTO {p} SELECT chunk_id,index_id,'newterm',1 FROM {p} LIMIT 1",
+        "statistics": "UPDATE {s} SET df=df+1 WHERE term='growth'",
+    }[change]
+    store.connection.execute(sql.SQL(statement).format(p=store.table("postings"), s=store.table("term_stats")))
+    result = verify_publication(store, tmp_path)
+    assert not result["ok"]
+    assert not result["checks"]["bm25_statistics" if change == "statistics" else "bm25_postings"]
+
+
+def test_publication_manifest_catches_consistent_but_incomplete_restore(fixture, tmp_path):
+    from finrag.serving.publication_audit import verify_publication
+
+    store = fixture
+    manifests = []
+    for year in (2023, 2024):
+        filing, block, chunk = record(store, f"release-{year}", year)
+        raw = f"public report {year}".encode()
+        filing = filing.model_copy(update={"sha256": digest(raw)})
+        manifest = tmp_path / f"{year}.jsonl"
+        manifest.write_text(filing.model_dump_json() + "\n")
+        manifests.append(manifest)
+        if year == 2024:
+            # The smaller release is internally consistent and has no orphaned rows.
+            assert verify_publication(store, tmp_path)["ok"]
+            before = verify_publication(store, tmp_path, manifests=manifests)
+            assert not before["ok"] and before["coverage"]["missing"] == 1
+        (tmp_path / f"{filing.id}.html").write_bytes(raw)
+        store.publish(filing, [block], [chunk], [[1, 0, 0, 0]])
+    assert verify_publication(store, tmp_path, manifests=manifests[::-1])["ok"]
+    extra = verify_publication(store, tmp_path, manifests=manifests[:1])
+    assert not extra["ok"] and extra["coverage"]["unexpected"] == 1
+    manifest.write_text(filing.model_copy(update={"filed_at": "2024-08-20"}).model_dump_json())
+    changed = verify_publication(store, tmp_path, manifests=manifests)
+    assert not changed["ok"] and changed["coverage"]["changed"] == 1
+    assert not changed["checks"]["manifest"]
+    assert verify_publication(store, tmp_path)["coverage"] is None
+
+
+def test_restore_pins_embedding_assignments(fixture, tmp_path):
+    from finrag.serving.publication_audit import verify_publication
+
+    store = fixture
+    manifest = tmp_path / "release.jsonl"
+    for year in (2024, 2023):
+        filing, block, chunk = record(store, f"item-{year}", year)
+        raw = filing.id.encode()
+        filing = filing.model_copy(update={"sha256": digest(raw)})
+        with manifest.open("a") as stream:
+            print(filing.model_dump_json(), file=stream)
+        (tmp_path / f"{filing.id}.html").write_bytes(raw)
+        store.publish(filing, [block], [chunk], [[1, 0, 0, 0] if year == 2024 else [0, 1, 0, 0]])
+    original = verify_publication(store, tmp_path, manifests=[manifest])
+    checksum = original["vector_sha256"]
+    assert original["ok"] and len(checksum) == 64
+    opts = {"manifests": [manifest], "expected_vector_sha256": checksum}
+    assert verify_publication(store, tmp_path, **opts)["ok"]
+    store.connection.execute(sql.SQL(
+        "UPDATE {} SET embedding=CASE WHEN document_id='item-2024' "
+        "THEN '[0,1,0,0]'::vector ELSE '[1,0,0,0]'::vector END"
+    ).format(store.table("chunks")))
+    changed = verify_publication(store, tmp_path, **opts)
+    assert changed["vector_sha256"] != checksum
+    assert not changed["ok"] and not changed["checks"]["vector_identity"]
+    assert all(value for key, value in changed["checks"].items() if key != "vector_identity")

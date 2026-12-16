@@ -1,6 +1,6 @@
 # 目录、模块和数据流
 
-服务入口在 `serving/`。单轮和普通多轮共用 `agent/` 下的研究图。启用 Supervisor 模式后，`financial/` 在同一会话入口派发财务和研究任务。入库、评测有独立命令。
+默认入口是 `fr-rag-serve serve`。[启动参数](../src/finrag/serving/cli.py)将 [会话适配器](../src/finrag/serving/conversation_api.py)接入 [Supervisor B](../src/finrag/financial/workflow.py)。入口按需调用 [Data 工具](../src/finrag/financial/tools.py)和 [Research 图](../src/finrag/agent/graph.py)。[完整架构图](../README.zh-CN.md)涵盖两类任务和提前结束分支。下文的 10 个节点描述 Research 内部执行过程。
 
 ## 文件职责
 
@@ -46,7 +46,9 @@
 | | `files.py` | JSON/JSONL、hash、原子写文件 |
 | | `tracing.py` | span、嵌套关系、时间与实际源码身份 |
 | | `deadlines.py` | 旧串行实验信号超时工具；当前CLI/API/评测均使用RunControl，未接入此适配 |
-| `serving/` | `cli.py` / `api.py` | 可信本地命令与 HTTP/SSE 入口、并发准入 |
+| `serving/` | `cli.py` / `api.py` | 可信本地命令与 HTTP/SSE 入口 |
+| | `admission.py` | 同机 HTTP 进程共享执行名额，按请求类型和会话归属区分取消信号 |
+| | `publication_audit.py` / `readiness.py` | 发布前只读核对年报、索引与财务事实，运行期间检查依赖与预算 |
 | | `runtime.py` | 在资源初始化前建立trace/control，调用agent、清理资源、记录图外失败与总耗时 |
 | | `resources.py` / `config.py` | 创建每次请求的依赖、读取默认配置与共享账本 |
 | | `errors.py` | 存储/provider 可公开的错误代码类型 |
@@ -77,7 +79,7 @@
 
 当前是**有planner的有界workflow**：图结构由代码预先定义，LLM决定取证需求、查询文本和限定范围。不是让LLM每轮任意选择工具的ReAct，也不是多Agent；`Plan.tasks`是检索任务参数，不会动态生成新的LangGraph节点。
 
-### 默认实际路径
+### Research 执行路径
 
 ```mermaid
 flowchart TB
@@ -174,7 +176,7 @@ serving.cli / serving.api
 - 图默认最多 16 次节点执行、32 次模型调用；原有 ≤192 SQL 尝试、Top80、8K / 24K 和累计计费停止线不变。金额预留与结算仍只有原 ledger 一套，新增 run/operation 归属。
 - 当前默认deadline为180s，单请求上限$0.15，其中$0.04为答案headroom；在节点和外部调用前后检查。deadline为协作式，HTTP阶段/SQL timeout受剩余时间约束，不承诺立即强行中断所有在途操作。
 - 持久 checkpoint 和会话记忆属于外层多轮入口。`available_unverified` 表示已找到待核实的证据。
-- 本机运行环境为 `.venv-migrate`，原 `.venv` 未替换。`requirements.lock` 为运行/开发依赖；`requirements-evaluation.lock` 包含完整评测依赖。官方 PyPI 的 LangGraph 1.2.20 与已验证的 RAGAS/community 组合已锁定。
+- 使用 Python 3.12。运行与开发依赖见 `requirements.lock`，完整评测环境见 `requirements-evaluation.lock`。
 
 [图定义](../src/finrag/agent/graph.py) · [迁移与执行策略](rag-agent-refactor.md)
 
@@ -193,6 +195,7 @@ serving.cli / serving.api
 | `agent/conversation.py` | `ConversationCoordinator.submit` → DB 受理 → ConversationGraph（prepare / execute_turn）→ DB 原子完成；MemoryView/Resolution/RetrievalDecision 为可替换策略契约。`ExistingTurnExecutor` 调用 runner，并共享同一个 Trace/RunControl |
 | `agent/runner.py`、`agent/nodes.py` | 内部可信调用可传 prepared_plan；catalog 后再次校验，跳过重复 planner。`finalize=False` 将终态交给会话层；旧单轮入口保持原行为 |
 | `serving/conversations.py` | `ConversationRepository`：显式 setup/inspect、create/get/history、admit/complete、operator interrupt；相同请求不重复执行、CAS 版本与进行中约束、未知费用阻断 |
+| [`serving/conversation_audit.py`](../src/finrag/serving/conversation_audit.py) | [会话恢复校验](development.md#verify-restored-conversations)通过已提交的回执核对状态、引用来源和快照摘要，不执行模型 |
 | `agent/state.py` | 区分 durable Conversation/ConversationTurn/EvidenceRef 与 ephemeral RunState/RunContext；显式 ScopePatch 支持设置和清空，保留来源回合 |
 | `tests/test_conversation_state.py` | 无数据库：契约、范围 patch、可信计划交接与原校验复用 |
 | `tests/test_conversation_repository.py` | 显式开启的真实临时 PostgreSQL：重启/隔离/并发/防重/回滚/故障测试；无模型 HTTP |

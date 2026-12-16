@@ -49,6 +49,8 @@ def runtime_schedule(dataset=DATASET):
             ):
                 raise ValueError("invalid_dialogue_turn")
             seen.add(turn["turn_id"])
+    if not manifest.get("include_frozen_controls", True):
+        return manifest["version"], dialogues
     stress = next(dialogue for dialogue in dialogues if dialogue["dialogue_id"] == "S01")
     controls = [
         {
@@ -129,7 +131,7 @@ def run_dialogue(dialogue, callback, *, initial_history=(), presentation_reuse=F
     if {item.id for item in history} & {item["turn_id"] for item in dialogue["turns"]}:
         raise ValueError("conversation_history_replays_scheduled_turn")
     for previous in history:
-        if previous.result:
+        if previous.result and previous.can_update_context:
             c.comparison_baseline = comparison_after_turn(
                 c.comparison_baseline, previous, previous.result
             )
@@ -148,9 +150,10 @@ def run_dialogue(dialogue, callback, *, initial_history=(), presentation_reuse=F
         trace, continue_run = callback(turn, prepared)
         finished = completed(turn, trace)
         history.append(finished)
-        c.comparison_baseline = comparison_after_turn(
-            c.comparison_baseline, finished, finished.result
-        )
+        if finished.can_update_context:
+            c.comparison_baseline = comparison_after_turn(
+                c.comparison_baseline, finished, finished.result
+            )
         if not continue_run:
             return False
     return True

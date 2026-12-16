@@ -12,6 +12,8 @@ PATTERNS = {
     "github_fine_token": re.compile(rb"github_pat_[A-Za-z0-9_]{30,}"),
     "private_key": re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     "database_password": re.compile(rb"postgres(?:ql)?://[^\s/@:]+:[^\s/@]+@"),
+    "user_temp_path": re.compile(rb"/(?:private/)?var/folders/[a-zA-Z0-9_-]+/"),
+    "private_workspace_link": re.compile(rb"https://(?:app\.notion\.com|www\.notion\.so)/[^\s)]*[a-f0-9]{32}"),
     "personal_home_path": re.compile(rb"/(?:Users|home)/[A-Za-z0-9_.-]+/"),
 }
 
@@ -35,6 +37,8 @@ def main():
         parts = Path(name).parts
         if (
             name.startswith(("archive/", "specs/008-public-project-guide/"))
+            or name.startswith(("data/evaluation/sealed/", "data/evaluation/supervisor_balance/validation/"))
+            or name.endswith((".py-e", ".md-e", ".orig", ".rej"))
             or name == "AGENTS.md"
             or (
                 name.startswith("reports/")

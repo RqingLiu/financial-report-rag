@@ -1,0 +1,634 @@
+{
+  "cohort": "Reused 17-turn panel, 11 dialogues. Historical A vs live rerun B. No prompts, traces or source IDs.",
+  "dimensions": [
+    "completeness",
+    "truthfulness",
+    "faithfulness",
+    "relevance",
+    "clarity"
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "dialogue": 1,
+      "route": "data",
+      "checks": 3,
+      "A": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "correct": 3,
+        "tokens": 1242,
+        "calls": 1,
+        "usd": 0.003744,
+        "wall": 2.3064375
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "correct": 3,
+        "tokens": 1242,
+        "calls": 1,
+        "usd": 0.003744,
+        "wall": 2.49241021
+      }
+    },
+    {
+      "turn": 2,
+      "dialogue": 1,
+      "route": "data",
+      "checks": 1,
+      "A": {
+        "delivered": false,
+        "strict": false,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "correct": 0,
+        "tokens": 1599,
+        "calls": 1,
+        "usd": 0.004398,
+        "wall": 2.17268283
+      },
+      "B": {
+        "delivered": false,
+        "strict": false,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "correct": 0,
+        "tokens": 1599,
+        "calls": 1,
+        "usd": 0.004398,
+        "wall": 1.66108379
+      }
+    },
+    {
+      "turn": 3,
+      "dialogue": 2,
+      "route": "data",
+      "checks": 4,
+      "A": {
+        "delivered": true,
+        "strict": false,
+        "points": [
+          40,
+          100,
+          100,
+          100,
+          80
+        ],
+        "correct": 1,
+        "tokens": 1241,
+        "calls": 1,
+        "usd": 0.003852,
+        "wall": 2.17999692
+      },
+      "B": {
+        "delivered": true,
+        "strict": false,
+        "points": [
+          40,
+          100,
+          100,
+          100,
+          80
+        ],
+        "correct": 1,
+        "tokens": 1241,
+        "calls": 1,
+        "usd": 0.003852,
+        "wall": 2.76294025
+      }
+    },
+    {
+      "turn": 4,
+      "dialogue": 2,
+      "route": "data",
+      "checks": 1,
+      "A": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "correct": 1,
+        "tokens": 1587,
+        "calls": 1,
+        "usd": 0.004144,
+        "wall": 1.97296087
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "correct": 1,
+        "tokens": 1592,
+        "calls": 1,
+        "usd": 0.004204,
+        "wall": 2.12799075
+      }
+    },
+    {
+      "turn": 5,
+      "dialogue": 3,
+      "route": "data",
+      "checks": 3,
+      "A": {
+        "delivered": true,
+        "strict": false,
+        "points": [
+          40,
+          100,
+          100,
+          100,
+          80
+        ],
+        "correct": 1,
+        "tokens": 1229,
+        "calls": 1,
+        "usd": 0.003618,
+        "wall": 2.18982171
+      },
+      "B": {
+        "delivered": true,
+        "strict": false,
+        "points": [
+          40,
+          100,
+          100,
+          100,
+          80
+        ],
+        "correct": 1,
+        "tokens": 1229,
+        "calls": 1,
+        "usd": 0.003618,
+        "wall": 2.02017771
+      }
+    },
+    {
+      "turn": 6,
+      "dialogue": 4,
+      "route": "mixed",
+      "checks": 2,
+      "A": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          80,
+          100,
+          100,
+          80,
+          80
+        ],
+        "correct": 2,
+        "tokens": 17418,
+        "calls": 4,
+        "usd": 0.04147066,
+        "wall": 10.15146925
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          80,
+          80
+        ],
+        "correct": 2,
+        "tokens": 23765,
+        "calls": 5,
+        "usd": 0.05730436,
+        "wall": 12.3064765
+      }
+    },
+    {
+      "turn": 7,
+      "dialogue": 4,
+      "route": "research",
+      "checks": 0,
+      "A": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "correct": 0,
+        "tokens": 21674,
+        "calls": 4,
+        "usd": 0.04883444,
+        "wall": 11.15563858
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          80,
+          100
+        ],
+        "correct": 0,
+        "tokens": 14224,
+        "calls": 4,
+        "usd": 0.03415652,
+        "wall": 9.08486783
+      }
+    },
+    {
+      "turn": 8,
+      "dialogue": 5,
+      "route": "mixed",
+      "checks": 1,
+      "A": {
+        "delivered": true,
+        "strict": false,
+        "points": [
+          60,
+          100,
+          100,
+          100,
+          80
+        ],
+        "correct": 1,
+        "tokens": 11055,
+        "calls": 4,
+        "usd": 0.0272503,
+        "wall": 7.61894362
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "correct": 1,
+        "tokens": 13770,
+        "calls": 5,
+        "usd": 0.03404228,
+        "wall": 10.18279737
+      }
+    },
+    {
+      "turn": 9,
+      "dialogue": 5,
+      "route": "control",
+      "checks": 0,
+      "A": {
+        "delivered": false,
+        "strict": true,
+        "points": [],
+        "correct": 0,
+        "tokens": 1532,
+        "calls": 1,
+        "usd": 0.003764,
+        "wall": 1.93332971
+      },
+      "B": {
+        "delivered": false,
+        "strict": true,
+        "points": [],
+        "correct": 0,
+        "tokens": 1532,
+        "calls": 1,
+        "usd": 0.003764,
+        "wall": 1.70661233
+      }
+    },
+    {
+      "turn": 10,
+      "dialogue": 6,
+      "route": "mixed",
+      "checks": 2,
+      "A": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "correct": 2,
+        "tokens": 20525,
+        "calls": 4,
+        "usd": 0.04787248,
+        "wall": 14.08571217
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          100
+        ],
+        "correct": 2,
+        "tokens": 29664,
+        "calls": 5,
+        "usd": 0.06882048,
+        "wall": 11.78866229
+      }
+    },
+    {
+      "turn": 11,
+      "dialogue": 7,
+      "route": "mixed",
+      "checks": 1,
+      "A": {
+        "delivered": true,
+        "strict": false,
+        "points": [
+          40,
+          100,
+          100,
+          60,
+          40
+        ],
+        "correct": 1,
+        "tokens": 19252,
+        "calls": 4,
+        "usd": 0.04536034,
+        "wall": 9.95190912
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          80,
+          80
+        ],
+        "correct": 1,
+        "tokens": 29497,
+        "calls": 5,
+        "usd": 0.06843836,
+        "wall": 12.59706271
+      }
+    },
+    {
+      "turn": 12,
+      "dialogue": 8,
+      "route": "mixed",
+      "checks": 1,
+      "A": {
+        "delivered": true,
+        "strict": false,
+        "points": [
+          60,
+          100,
+          100,
+          60,
+          60
+        ],
+        "correct": 1,
+        "tokens": 25735,
+        "calls": 4,
+        "usd": 0.05899634,
+        "wall": 13.64548496
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          80,
+          80
+        ],
+        "correct": 1,
+        "tokens": 50604,
+        "calls": 6,
+        "usd": 0.11580632,
+        "wall": 20.55601471
+      }
+    },
+    {
+      "turn": 13,
+      "dialogue": 8,
+      "route": "research",
+      "checks": 0,
+      "A": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          80,
+          80,
+          80,
+          80
+        ],
+        "correct": 0,
+        "tokens": 16800,
+        "calls": 4,
+        "usd": 0.04080842,
+        "wall": 13.28154671
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          80,
+          80,
+          80,
+          80
+        ],
+        "correct": 0,
+        "tokens": 21114,
+        "calls": 4,
+        "usd": 0.04947246,
+        "wall": 10.43320121
+      }
+    },
+    {
+      "turn": 14,
+      "dialogue": 9,
+      "route": "research",
+      "checks": 0,
+      "A": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          80
+        ],
+        "correct": 0,
+        "tokens": 15452,
+        "calls": 4,
+        "usd": 0.03666232,
+        "wall": 9.34542446
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          100,
+          80
+        ],
+        "correct": 0,
+        "tokens": 15458,
+        "calls": 4,
+        "usd": 0.03673432,
+        "wall": 9.34831471
+      }
+    },
+    {
+      "turn": 15,
+      "dialogue": 9,
+      "route": "research",
+      "checks": 0,
+      "A": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          80,
+          80
+        ],
+        "correct": 0,
+        "tokens": 17002,
+        "calls": 4,
+        "usd": 0.03993034,
+        "wall": 9.24246929
+      },
+      "B": {
+        "delivered": true,
+        "strict": true,
+        "points": [
+          100,
+          100,
+          100,
+          80,
+          80
+        ],
+        "correct": 0,
+        "tokens": 17575,
+        "calls": 4,
+        "usd": 0.04118436,
+        "wall": 8.61202329
+      }
+    },
+    {
+      "turn": 16,
+      "dialogue": 10,
+      "route": "research",
+      "checks": 0,
+      "A": {
+        "delivered": false,
+        "strict": false,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "correct": 0,
+        "tokens": 1261,
+        "calls": 1,
+        "usd": 0.004102,
+        "wall": 2.47965233
+      },
+      "B": {
+        "delivered": false,
+        "strict": false,
+        "points": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "correct": 0,
+        "tokens": 1261,
+        "calls": 1,
+        "usd": 0.004102,
+        "wall": 2.58075837
+      }
+    },
+    {
+      "turn": 17,
+      "dialogue": 11,
+      "route": "control",
+      "checks": 0,
+      "A": {
+        "delivered": false,
+        "strict": true,
+        "points": [],
+        "correct": 0,
+        "tokens": 1146,
+        "calls": 1,
+        "usd": 0.002912,
+        "wall": 3.39119267
+      },
+      "B": {
+        "delivered": false,
+        "strict": true,
+        "points": [],
+        "correct": 0,
+        "tokens": 1145,
+        "calls": 1,
+        "usd": 0.0029,
+        "wall": 2.55667938
+      }
+    }
+  ]
+}

@@ -872,3 +872,243 @@ def test_topic_switch_abandons_pending_and_old_confirmation_stays_rejected(fixtu
     )
     second_page = client.get(f"/conversations/{c['id']}?after=1&limit=1").json()
     assert second_page["turns"][0]["sequence"] == 2
+
+
+def test_mock_readiness_requires_its_schema_and_never_opens_billing(fixture, monkeypatch):
+    from finrag.serving import readiness
+
+    client, repo, _, _ = fixture
+    monkeypatch.setattr(readiness, "check_budget", lambda cfg: pytest.fail("budget probe in mock"))
+    monkeypatch.setattr(readiness, "resources", lambda *args, **kwargs: pytest.fail("source probe in mock"))
+    assert client.get("/readyz").json() == {"status": "ready", "checks": {"conversation_store": True}}
+    assert not repo.list("readiness")
+    repo.connection.execute("ALTER TABLE checkpoint_writes RENAME TO missing_for_probe")
+    assert client.get("/readyz").status_code == 503
+    assert client.get("/livez").status_code == 200
+
+
+@pytest.mark.parametrize("stop", ["caller", "shutdown"])
+def test_cancellation_during_admission_drains_without_dispatch(fixture, monkeypatch, stop):
+    import asyncio
+    from threading import Event
+
+    from starlette.requests import Request
+
+    from finrag.agent.conversation_mock import MockConversationPolicy
+
+    client, repo, _, factory = fixture
+    app = create_app(ServingConfig(), conversation_factory=factory)
+    c = create(client)
+    entered, resume, finished = Event(), Event(), Event()
+    admitted = []
+    real_admit = ConversationRepository.admit
+    calls = []
+
+    def paused(self, *args):
+        result = real_admit(self, *args)
+        if result[1]:
+            admitted.append(result[0].id)
+            entered.set()
+            assert resume.wait(5)
+            finished.set()
+        return result
+
+    monkeypatch.setattr(ConversationRepository, "admit", paused)
+    monkeypatch.setattr(MockConversationPolicy, "__call__", lambda *args: calls.append(1))
+    cookie = client.cookies.get(COOKIE)
+    request = Request({"type": "http", "headers": [(b"cookie", f"{COOKIE}={cookie}".encode())]})
+    endpoint = next(r.endpoint for r in app.routes if r.path == "/conversations/{cid}/turns/stream")
+    data = payload(c, SCENARIOS[1])
+
+    async def interrupt():
+        lifespan = app.router.lifespan_context(app)
+        await lifespan.__aenter__()
+        task = asyncio.create_task(endpoint(c["id"], TurnInput(**data), request))
+        shutdown = None
+        try:
+            assert await asyncio.to_thread(entered.wait, 5)
+            if stop == "caller":
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+            else:
+                shutdown = asyncio.create_task(lifespan.__aexit__(None, None, None))
+                await asyncio.sleep(0)
+                assert not shutdown.done()
+            assert app.state.admission.slots._value == 1
+        finally:
+            resume.set()
+            assert await asyncio.to_thread(finished.wait, 5)
+            if not task.cancelled():
+                await task
+            if shutdown:
+                await shutdown
+            else:
+                await lifespan.__aexit__(None, None, None)
+        assert app.state.admission.slots._value == 2
+        assert not app.state.cancellations
+
+    asyncio.run(interrupt())
+    assert calls == []
+    saved = repo.get(c["id"], digest(cookie))
+    assert saved.active_turn_id is None and saved.revision == 1
+    turn = repo.turn(c["id"], digest(cookie), admitted[0])
+    assert turn.result.outcome == "cancelled" and not turn.result.billing_unknown
+    duplicate, token = repo.admit(c["id"], digest(cookie), TurnInput(**data))
+    assert token is None and duplicate == turn
+
+
+def test_concurrent_sessions_survive_app_restart_without_reexecution(fixture, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Event
+
+    from finrag.agent.conversation_mock import MockConversationPolicy
+
+    client, repo, app, factory = fixture
+    started, resume = Barrier(3), Event()
+    original = MockConversationPolicy.__call__
+    dispatched = []
+
+    def overlap(self, prepared, turn, trace, control):
+        dispatched.append(turn.id)
+        if turn.sequence == 1:
+            started.wait(timeout=5)
+            assert resume.wait(5)
+        return original(self, prepared, turn, trace, control)
+
+    monkeypatch.setattr(MockConversationPolicy, "__call__", overlap)
+
+    def new_session():
+        c = create(client)
+        headers = {"cookie": f"{COOKIE}={client.cookies.get(COOKIE)}"}
+        client.cookies.clear()
+        return c, headers
+
+    def run_session(c, headers):
+        path = f"/conversations/{c['id']}/turns/stream"
+        receipts = []
+        for item in SCENARIOS:
+            body = payload(c, item, clarification=c["pending"]["id"] if c["pending"] else None)
+            response = client.post(path, headers=headers, json=body)
+            assert response.status_code == 200
+            data = json.loads(response.text.rsplit("event: result\ndata: ", 1)[1])
+            turn = data["turn"]
+            assert turn["conversation_id"] == c["id"] and turn["sequence"] == c["revision"] + 1
+            result = turn["result"]
+            assert not result["error_code"] and result["usage"]["provider_calls"] == 0
+            assert set(result["source_turn_ids"]) <= {item[0] for item in receipts}
+            c = data["conversation"]
+            receipts.append((turn["id"], body, data["trace"]["run_id"]))
+        return receipts
+
+    sessions = [new_session(), new_session()]
+    with ThreadPoolExecutor(2) as pool:
+        jobs = [pool.submit(run_session, *s) for s in sessions]
+        try:
+            started.wait(timeout=5)
+            c, headers = sessions[0]
+            busy = client.post(f"/conversations/{c['id']}/turns/stream",
+                               headers=headers, json=payload(c, SCENARIOS[0]))
+            assert busy.status_code == 429 and len(dispatched) == 2
+        finally:
+            resume.set()
+        results = [job.result(timeout=10) for job in jobs]
+    assert not app.state.cancellations and app.state.admission.slots._value == 2
+    with TestClient(create_app(ServingConfig(), conversation_factory=factory)) as restarted:
+        for index, (c, headers) in enumerate(sessions):
+            path = f"/conversations/{c['id']}"
+            other = sessions[1 - index][1]
+            assert restarted.get(path, headers=other).status_code == 404
+            for turn_id, body, run_id in results[index]:
+                response = restarted.post(path + "/turns/stream", headers=headers, json=body)
+                assert response.status_code == 200
+                snapshot = json.loads(response.text.rsplit("event: result\ndata: ", 1)[1])
+                assert snapshot["turn"]["id"] == turn_id and snapshot["trace"]["run_id"] == run_id
+                assert snapshot["conversation"]["revision"] == len(SCENARIOS)
+                assert restarted.get(path + "/turns/" + turn_id, headers=other).status_code == 404
+    assert len(set(dispatched)) == len(dispatched) == 2 * len(SCENARIOS)
+    assert repo.connection.execute("SELECT count(*) AS n FROM conversation_turns").fetchone()["n"] == len(dispatched)
+
+
+def test_admission_error_does_not_leak_capacity_or_private_exception(fixture, monkeypatch):
+    client, _, app, _ = fixture
+    c = create(client)
+
+    def fault(*args):
+        raise RuntimeError("private-database-error")
+
+    monkeypatch.setattr(ConversationRepository, "admit", fault)
+    for _ in range(3):
+        reply = client.post(f"/conversations/{c['id']}/turns/stream", json=payload(c, SCENARIOS[0]))
+        assert reply.status_code == 503 and reply.json() == {"detail": "conversation_storage_unavailable"}
+        assert not app.state.cancellations and app.state.admission.slots._value == 2
+
+
+def test_other_worker_can_cancel_only_its_own_running_conversation(fixture, monkeypatch, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from finrag.agent.conversation_mock import MockConversationPolicy
+
+    _, repo, _, factory = fixture
+    cfg = ServingConfig(max_inflight=2)
+    root = tmp_path / "shared"
+    first = create_app(cfg, conversation_factory=factory, admission_root=root)
+    second = create_app(cfg, conversation_factory=factory, admission_root=root)
+    entered, release, calls = Event(), Event(), []
+    original = MockConversationPolicy.__call__
+    ledger = Budget(tmp_path / "simulated-ledger.jsonl")
+
+    def blocked(self, *args):
+        calls.append(1)
+        token = ledger.reserve("0.01", "fixture", "planning")
+        entered.set()
+        assert release.wait(8)
+        # A late provider response must still settle, even after cancellation.
+        ledger.settle(token, "0.002", {"fixture": True})
+        return original(self, *args)
+
+    monkeypatch.setattr(MockConversationPolicy, "__call__", blocked)
+    with TestClient(first) as a, TestClient(second) as b, ThreadPoolExecutor(1) as pool:
+        mine = create(a)
+        theirs = create(b)
+        content = payload(mine, SCENARIOS[1])
+        future = pool.submit(send, a, mine, content)
+        try:
+            assert entered.wait(5)
+            who = digest(a.cookies.get(COOKIE))
+            tid = repo.get(mine["id"], who).active_turn_id
+            cancel_url = f"/conversations/{mine['id']}/turns/{tid}/cancel"
+            assert a.post(f"/queries/{tid}/cancel").status_code == 404
+            assert b.post(f"/queries/{tid}/cancel").status_code == 404
+            assert b.post(cancel_url).status_code == 404
+            assert b.post(f"/conversations/{theirs['id']}/turns/{tid}/cancel").status_code == 404
+            assert not first.state.cancellations[tid].is_set()
+            b.cookies.clear()
+            b.cookies.set(COOKIE, a.cookies.get(COOKIE))
+            prior, _ = send(b, mine, content)
+            assert prior["turn"]["id"] == tid and prior["turn"]["status"] == "running"
+            assert calls == [1]
+            with second.state.admission.enter():
+                another = create(b)
+                reply = b.post(f"/conversations/{another['id']}/turns/stream", json=content)
+                assert reply.status_code == 429
+                assert not repo.history(another["id"], who)
+                assert b.post(cancel_url).json()["status"] == "cancellation_requested"
+                assert first.state.cancellations[tid].is_set()
+                assert b.post(f"/conversations/{another['id']}/turns/stream", json=content).status_code == 429
+        finally:
+            release.set()
+        final, _ = future.result(timeout=6)
+        assert final["turn"]["result"]["outcome"] == "cancelled"
+        assert b.post(cancel_url).json()["status"] == "not_running"
+        cached, _ = send(b, mine, content)
+        assert cached["turn"]["id"] == tid and calls == [1]
+        settlement = ledger.snapshot()
+        assert Decimal(settlement["known_peak_list_cost_usd"]) == Decimal("0.002")
+        assert Decimal(settlement["unresolved_reserved_usd"]) == 0
+        assert not cached["turn"]["result"]["billing_unknown"]
+        fresh, _ = send(b, another, content)
+        assert fresh["turn"]["result"]["outcome"] != "cancelled" and calls == [1, 1]
+        assert len(repo.history(mine["id"], who)) == 1
+        assert first.state.admission.slots._value == second.state.admission.slots._value == 2

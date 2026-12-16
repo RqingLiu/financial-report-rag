@@ -59,6 +59,24 @@ def test_grade_ids_need_ids_and_source_lines_fail_closed():
         validate_grades(json.dumps(valid), candidates, {"n1"})
 
 
+@pytest.mark.parametrize("compact", [False, True])
+def test_singleton_is_one_exact_source_line_and_keeps_all_guards(compact):
+    row = {"i": 0, "s": 3, "n": ["n1"], "l": [[2]]}
+    if not compact:
+        row["r"] = "Relevant"
+    candidates = [{"chunk_id": "c", "lines": ["first", "second"]}]
+
+    def check(*entries):
+        return inspect_grades(json.dumps({"scores": entries}), candidates, {"n1"}, compact=compact)
+
+    valid, issues = check(row)
+    assert valid["c"]["l"] == [(2, 2)] and not issues
+    assert not check(row, row)[0]
+    assert not check({**row, "n": ["unknown"]})[0]
+    for bad in [[[3]], [[0]], [[True]], [["2"]], [2], [[1.0]], [[1, 2, 2]], [[]], [[2, 1]]]:
+        assert not check({**row, "l": bad})[0]
+
+
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
@@ -531,3 +549,57 @@ def test_partial_receipt_reuse_keeps_quarantine_and_prefers_complete_cache(tmp_p
     else:
         assert fresh.calls == 1 and len(result) == 3
         assert not new_event[0]["cached"]
+
+
+@pytest.mark.parametrize("isolated", [False, True])
+def test_panel_ledger_preserves_rerank_fallback_across_runtime_snapshots(tmp_path, isolated, monkeypatch):
+    import importlib.util
+    from concurrent.futures import ThreadPoolExecutor
+    from decimal import Decimal
+
+    from finrag.evaluation.panel_budget import panel_budget
+    from finrag.providers import llm
+
+    accounting = llm
+    if isolated:
+        spec = importlib.util.spec_from_file_location("alternate_ledger", llm.__file__)
+        accounting = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(accounting)
+        assert accounting.BudgetExceeded is not BudgetExceeded
+    budget = panel_budget(tmp_path / "trial.jsonl", account="deepseek", stop="1", authorization="1",
+                          scope_id="test", limit=".03", accounting=accounting)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        held = pool.submit(budget.reserve, ".018", "deepseek", "supervisor_planning").result()
+    assert Decimal(budget.snapshot()["batch"]["unresolved_usd"]) == Decimal(".018")
+
+    class Model:
+        def generate(self, messages, *, purpose, **kwargs):
+            budget.reserve(".025", "deepseek", purpose)
+            pytest.fail("a denied call must never reach transport")
+
+    def attempt(allow):
+        return grade_candidates(
+            {"original_question": "policy?", "reading_context": "", "confirmed_context": {}, "as_of": "2025-10-01"},
+            {"companies": [], "needs": [{"id": "policy"}]},
+            [{"chunk_id": "a", "source": {}, "lines": ["policy"]}], Model(),
+            tmp_path / "cache", tmp_path / "logs", budget_fallback=allow,
+        )
+
+    grades, events = attempt(True)
+    assert grades == {} and events[0]["method"] == "coarse_budget_fallback"
+    assert events[0]["ungraded_candidate_ids"] == ["a"]
+    with pytest.raises(BudgetExceeded) as denied:
+        attempt(False)
+    assert denied.value.code == "batch_budget_exhausted"
+    assert Decimal(denied.value.reservation["available_usd"]) == Decimal(".012")
+    budget.settle(held, ".004", {})
+    assert Decimal(budget.snapshot()["batch"]["known_usd"]) == Decimal(".004")
+    assert Decimal(budget.snapshot()["batch"]["unresolved_usd"]) == 0
+
+    def fail(*args, **kwargs):
+        raise accounting.ProviderFailure("upstream_unavailable", 503)
+
+    monkeypatch.setattr(accounting.Budget, "reserve", fail)
+    with pytest.raises(ProviderFailure, match="upstream_unavailable") as failure:
+        attempt(True)
+    assert failure.value.status_code == 503

@@ -51,3 +51,13 @@ reports/ann_scale/*/queries.json
 # Independent reviewer originals contain local absolute citations; publish sanitized conclusions only.
 /data/evaluation/pilot_review/independent_review.md
 /data/evaluation/pilot_review/independent_review_evidence.json
+
+# Unopened evaluation material stays private, including future replacement panels.
+/data/evaluation/supervisor_balance/validation/
+/data/evaluation/sealed/
+
+# Editor backups and temporary benchmark output
+*.py-e
+*.md-e
+*.orig
+*.rej

@@ -9,6 +9,25 @@ from fastapi import HTTPException
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
 # One registry serves the node labels, code map and bounded source viewer.
 COMPONENTS = {
+    "understand": [
+        ("financial/staged.py", "strict_plan", "按顺序理解问题、绑定范围并检查任务"),
+        ("financial/staged.py", "understand", "模型提出可验证的财务和研究任务"),
+        ("financial/short_dialogue.py", "conversation_messages", "构造经过筛选的历史与本轮问题"),
+    ],
+    "resolve_scope": [
+        ("financial/staged.py", "bind", "把主体、财年与指定报告绑定"),
+        ("financial/short_dialogue.py", "bind_with_review", "处理追问中的历史引用"),
+    ],
+    "assign": [
+        ("financial/staged.py", "assign", "生成 Worker 契约"),
+        ("financial/staged.py", "compile_assignment", "检查工具、报告范围和依赖"),
+    ],
+    "verify_selection": [
+        ("financial/staged.py", "check_returns", "核对比较结果对应的年报、公司及财年"),
+    ],
+    "supervisor_review": [
+        ("financial/short_dialogue.py", "decide", "只允许在当前计划内补足缺口"),
+    ],
     "financial_plan": [
         ("financial/workflow.py", "plan_node", "在派发前绑定财年、公司和财务任务"),
         ("financial/workflow.py", "propose_tasks", "使用模型规划并校验财务与研究任务"),
@@ -39,9 +58,17 @@ COMPONENTS = {
         ("financial/tools.py", "valid_receipt", "复核任务、期间、单位和计算结果"),
         ("financial/workflow.py", "review_inventory_result", "复核库存周转天数回执的公式、口径和来源"),
     ],
+    "supervisor_critic": [
+        ("financial/workflow.py", "critic_node", "核对原问、两份回执和原文，只返回复核意见"),
+    ],
+    "supervisor_synthesis": [
+        ("financial/synthesis.py", "prepare_delivery", "冻结财务结果、范围和完整的解释证据"),
+        ("financial/synthesis.py", "Delivery.parse", "核验解释逐条引用的原文和目标财年"),
+    ],
     "financial_join": [
+        ("financial/workflow.py", "supervise", "接收并核对返回结果，决定下一步"),
         ("financial/workflow.py", "join", "对照用户要求汇合数值与财报解释"),
-        ("financial/workflow.py", "join_node", "交付已核对的结果或说明缺少哪些财务证据"),
+        ("financial/workflow.py", "finalize_response", "交付已核对的结果或说明缺少哪些财务证据"),
     ],
     "financial_research": [
         ("financial/workflow.py", "run_research", "把解释任务交给已有财报研究链路"),
@@ -53,6 +80,7 @@ COMPONENTS = {
     "execution_policy": [
         ("agent/policy.py", "RunControl", "全请求预算、attempt、deadline与取消"),
         ("providers/llm.py", "Budget.reserve", "唯一账本中的请求/批次/累计金额及答案预留"),
+        ("providers/llm.py", "_ChatClient._complete", "按模型单价预留费用，核对实际 Token 并结算"),
         ("providers/llm.py", "PaidClient.post", "付费尝试、HTTP时限和保守结算"),
     ],
     "scope_gate": [

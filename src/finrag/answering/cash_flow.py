@@ -47,8 +47,7 @@ def read_amount(row, dates, slot):
         return None
 
 
-def cash_flow_rows(table, period_end, unit_note=None):
-    rows = [[c.strip() for c in line.split("|")] for line in table.splitlines()]
+def annual_cash_columns(rows, period_end):
     if len(rows) < 5:
         return None
     heading = list(filter(None, rows[0]))
@@ -69,7 +68,14 @@ def cash_flow_rows(table, period_end, unit_note=None):
     if not all(350 <= (a-b).days <= 380 for a, b in pairwise(sorted(dates, reverse=True))):
         return None
     slot = dates.index(latest)
-    next_row = 1 if heading[1:] else 2
+    return dates, slot, 1 if heading[1:] else 2
+
+
+def cash_flow_rows(table, period_end, unit_note=None):
+    rows = [[c.strip() for c in line.split("|")] for line in table.splitlines()]
+    if not (columns := annual_cash_columns(rows, period_end)):
+        return None
+    dates, slot, next_row = columns
     printed = UNITS.fullmatch(" ".join(filter(None, rows[next_row])))
     separate = UNITS.fullmatch(unit_note.strip()) if unit_note else None
     if not (units := printed or separate) or (printed and separate and printed.groups() != separate.groups()):

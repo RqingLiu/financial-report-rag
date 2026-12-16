@@ -1,0 +1,10 @@
+{
+  "version": "scenario-development-1.0.0",
+  "purpose": "development_only",
+  "date_local": "2026-12-14",
+  "human_approval": false,
+  "manifest_sha256": "5e433dc23cceed5e6c981be47f115164b3f92695276676777f16672e3de96f0d",
+  "policy_sha256": "c688d350bab627fee38436a600db432917f0b0d83e14fba640b3537bb9fb244c",
+  "rubric_sha256": "a4b76a2baf231dfad0a9d56a1227dd825d0ff623af2623c4c5cc827ad2c6b23c",
+  "review_sha256": "ff6cb26010d992d4141c698044bcc661aa076ec89630d4d15d99acd6707cb963"
+}

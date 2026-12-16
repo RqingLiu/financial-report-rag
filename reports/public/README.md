@@ -1,5 +1,7 @@
 # Public validation receipts
 
+[Latest Supervisor regression](supervisor-direct-17.json) contains 17 anonymized paired scores with seconds, token counts and ledger costs. [Interpretation and separate Critic study](../../docs/evaluation.md). Earlier receipts below describe historical releases.
+
 - [41-case end-to-end baseline](baseline41.json): 2026-11-11 run and 2026-11-12 provisional offline review; all failures included, per-case status/score counts and source hashes. [Results and conditions](../../README.md#evaluation-results). No raw answers/traces published.
 
 - [Initial project guide release](project_guide_validation.json): historical 101-test validation, frozen dataset checks and publication boundaries.
@@ -7,6 +9,8 @@
 - [Conversation foundation](conversation_foundation.json): offline replay and fault tests. [Experiment design and historical results](../../docs/conversation-baseline.zh-CN.md).
 - [Financial tools and Supervisor pilot](financial-workers-offline.json): same-question archived A vs fresh model-free B/C numeric comparison, fixed mixed/history receipts and a local PostgreSQL concurrency probe.
 - [Model-backed Supervisor comparison](financial-model-supervisor.json): initial and final 63-pair runs, targeted 30-pair retest, and separate six-pair holdout. Includes per-turn rubric and numeric results, roles, timing, list-rate cost and runtime fingerprints.
+- [Supervisor qualification](supervisor-qualification.csv) contains 201 scored executions from seven runs. [Scoring and overlap](../../docs/evaluation.md#supervisor-qualification--2026-12-14) explain why they cannot be treated as 201 independent questions.
+- [17-turn Supervisor development audit](supervisor-development-17.json) covers five versions, model usage by stage, scores and structural controls. Two variants reuse saved calls. See the [measurement limits](../../docs/evaluation.md#model-time-and-coverage-audit).
 - [Experiment evidence](experiments/README.md): source-hashed historical aggregates and per-question results;27 v2 arms recomputed without credentials.
 
 - `release_validation.json`: correctness/clean-checkout tests, preserved original corpus, new document counts, actual scoped ANN plumbing checks and cost summary.

@@ -14,7 +14,7 @@ Reuse FastAPI, the existing POST/SSE transport, LangGraph and the current trace/
 
 | Area | Finding | Consequence |
 |---|---|---|
-| Existing entry | `.venv-migrate/bin/python -m finrag.serving.cli serve --port 8000`, then `http://127.0.0.1:8000/` | A frontend already exists; improve its discoverability and behavior instead of creating another entry |
+| Existing entry | `python -m finrag.serving.cli serve --port 8000`, then `http://127.0.0.1:8000/` | A frontend already exists; improve its discoverability and behavior instead of creating another entry |
 | Actual workflow | Ten registered LangGraph nodes; normally eight execute, with optional regroup/calculate | The current hardcoded eight-stage UI is not the actual node graph; embedding and rerank belong under nodes as child operations |
 | Missing live node events | `api.py:on_event` sends every event through `stage_view`; node events have `node` rather than required `name`. A provider-free probe reproduced `KeyError`. `Trace.emit` suppresses observer exceptions | Actual node start/end events are lost; fix the event contract before adding animations |
 | State visibility | Node transition data currently records counts/outcomes, not detailed business-state deltas. Stage spans retain more input/output | Add explicit bounded state capture for future runs; do not manufacture historical snapshots |

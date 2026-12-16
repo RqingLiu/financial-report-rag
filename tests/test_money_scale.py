@@ -3,6 +3,16 @@ import pytest
 from finrag.answering.money_scale import recover_money_scale
 
 
+@pytest.mark.parametrize("field", ["limitations", "missing_evidence"])
+def test_note_scale_requires_the_same_citation_as_body(field):
+    from finrag.answering.generation import check_auxiliary_scales
+
+    notes = ["未计入 7.5 亿美元（$7.5 billion）[E4]。", "另有 7.5 亿美元未核实。"]
+    edits = check_auxiliary_scales(notes, {"E4": "Accrual of $ 7.5 billion."}, field)
+    assert notes == ["未计入 75 亿美元（$7.5 billion）[E4]。", "另有 7.5 亿美元未核实。"]
+    assert len(edits) == 1 and edits[0]["field"] == field and edits[0]["index"] == 0
+
+
 def test_repairs_cited_monetary_scales_without_rewriting_original_receipt():
     answer = "甲的收入为35.25亿美元[E1]，乙为6.4亿美元[E2]。"
     fixed, audit = recover_money_scale(answer, {"E1": "Net revenue was $35.25 billion.",

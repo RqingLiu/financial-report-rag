@@ -1,0 +1,5 @@
+{"dialogue_id": "D36", "as_of": "2026-03-01", "turns": [{"turn_id": "D36.T01", "message": "NVIDIA 和 Alphabet 都按 FY25 比，谁的合并净利润高？两个数和差额都用十亿美元，并标一下各自财年结束日期。"}]}
+{"dialogue_id": "D37", "as_of": "2026-03-01", "turns": [{"turn_id": "D37.T01", "message": "只用英伟达 FY25 那份年报的现金流量表，合并经营现金流同比涨了多少？百分比保留两位。"}, {"turn_id": "D37.T02", "message": "刚才那个同比换成多了多少十亿美元吧。还是只用同一份年报。"}]}
+{"dialogue_id": "D38", "as_of": "2026-03-01", "turns": [{"turn_id": "D38.T01", "message": "Alphabet FY25 年报里的 revenue backlog 就是已经收了钱的递延收入吗？我只想搞清楚两者怎么区分。"}]}
+{"dialogue_id": "D39", "as_of": "2026-03-01", "turns": [{"turn_id": "D39.T01", "message": "AMD FY25 年报说和供应商有长期采购和预付款。假如供应商交付延迟，和客户需求比预期差，这两种情况下风险有什么区别？"}]}
+{"dialogue_id": "D40", "as_of": "2026-03-01", "turns": [{"turn_id": "D40.T01", "message": "先给我亚马逊 FY24 合并净销售额，用十亿美元。另外说明，同一份年报里第三方卖家卖出的货，亚马逊是不是把整单都计入自己的收入？"}]}

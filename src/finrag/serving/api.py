@@ -2,10 +2,10 @@
 
 import asyncio
 import json
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
-from threading import BoundedSemaphore, Event
+from threading import Event
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from finrag.agent.planner import Request
+from finrag.serving.admission import Admission, request_key
 from finrag.serving.code_view import code_view, component_map
 from finrag.serving.explorer import (
     agent_view,
@@ -29,32 +30,17 @@ from finrag.serving.explorer import (
 from finrag.serving.runtime import query, resources
 
 
-class Admission:
-    def __init__(self, limit):
-        self.slots = BoundedSemaphore(limit)
-
-    @contextmanager
-    def enter(self):
-        self.acquire()
-        try:
-            yield
-        finally:
-            self.slots.release()
-
-    def acquire(self):
-        if not self.slots.acquire(blocking=False):
-            raise HTTPException(429, "server_busy_retry_later")
-
-
-def create_app(config, *, conversation_factory=None, conversation_live=False):
+def create_app(config, *, conversation_factory=None, conversation_live=False, admission_root=None):
     if conversation_live and conversation_factory is None:
         raise ValueError("live_conversation_factory_required")
 
     @asynccontextmanager
     async def lifespan(app):
+        app.state.stopping.clear()
         try:
             yield
         finally:
+            app.state.stopping.set()
             for signal in list(app.state.cancellations.values()):
                 signal.set()
             # Never free admission while a synchronous provider call is still running.
@@ -65,10 +51,11 @@ def create_app(config, *, conversation_factory=None, conversation_live=False):
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", "testserver"]
     )
-    gate = Admission(config.max_inflight)
+    gate = Admission(config.max_inflight, admission_root)
     app.state.admission = gate
     app.state.workers = set()
     app.state.cancellations = {}
+    app.state.stopping = Event()
 
     def finished(task):
         app.state.workers.discard(task)
@@ -130,7 +117,7 @@ def create_app(config, *, conversation_factory=None, conversation_live=False):
         try:
             if not (ROOT / "data/cache/baseline/budget.jsonl").is_file():
                 return {"status": "unconfigured", "reason": "local_budget_not_initialized"}
-            data = shared_budget(config).snapshot()
+            data = shared_budget(config).snapshot(read_only=True)
             used = Decimal(data["known_peak_list_cost_usd"]) + Decimal(
                 data["unresolved_reserved_usd"]
             )
@@ -138,6 +125,7 @@ def create_app(config, *, conversation_factory=None, conversation_live=False):
             return {
                 "status": "blocked" if blocked else "available",
                 "reason": "budget_stop_reached" if blocked else "budget_only_check",
+                **({"account": data["account"]} if "account" in data else {}),
                 "known_usd": data["known_peak_list_cost_usd"],
                 "held_usd": data["unresolved_reserved_usd"],
                 "stop_usd": data["stop_usd"],
@@ -174,12 +162,11 @@ def create_app(config, *, conversation_factory=None, conversation_live=False):
 
     @app.post("/query/stream")
     async def stream(request: Request, generate: bool = True):
-        gate.acquire()  # reject before dispatch, not after starting a paid worker
         loop = asyncio.get_running_loop()
         queue = asyncio.Queue(maxsize=1024)
         disconnected = False
         qid = uuid4().hex
-        cancel = Event()
+        cancel = await gate.acquire_async(request_key("query", qid))
         app.state.cancellations[qid] = cancel
 
         def enqueue(kind, payload):
@@ -212,7 +199,7 @@ def create_app(config, *, conversation_factory=None, conversation_live=False):
                 )
             finally:
                 app.state.cancellations.pop(qid, None)
-                gate.slots.release()  # held even if the browser disconnected
+                cancel.release()  # held even if the browser disconnected
 
         task = asyncio.create_task(worker())
         app.state.workers.add(task)  # retain a strong reference beyond stream cancellation
@@ -277,6 +264,21 @@ def create_app(config, *, conversation_factory=None, conversation_live=False):
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
+    @app.get("/livez")
+    async def liveness():
+        return {"status": "alive"}
+
+    @app.get("/readyz")
+    def ready():
+        from fastapi.responses import JSONResponse
+
+        from finrag.serving.readiness import dependency_status
+
+        checks = dependency_status(config, conversation_factory, live=conversation_live)
+        ok = all(checks.values())
+        return JSONResponse({"status": "ready" if ok else "not_ready", "checks": checks},
+                            status_code=200 if ok else 503)
+
     @app.get("/health")
     def health():
         try:
@@ -289,16 +291,14 @@ def create_app(config, *, conversation_factory=None, conversation_live=False):
 
     @app.post("/queries/{query_id}/cancel")
     async def cancel_query(query_id: str):
-        signal = app.state.cancellations.get(query_id)
-        if signal is None:
+        if not await gate.cancel_async(request_key("query", query_id), app.state.cancellations.get(query_id)):
             raise HTTPException(404, "active_query_not_found")
-        signal.set()
         return {"query_id": query_id, "status": "cancellation_requested"}
 
     @app.post("/query")
     async def run(request: Request, http_request: HTTPRequest):
-        gate.acquire()
-        qid, cancel = uuid4().hex, Event()
+        qid = uuid4().hex
+        cancel = await gate.acquire_async(request_key("query", qid))
         app.state.cancellations[qid] = cancel
 
         async def worker():
@@ -308,7 +308,7 @@ def create_app(config, *, conversation_factory=None, conversation_live=False):
                 )
             finally:
                 app.state.cancellations.pop(qid, None)
-                gate.slots.release()
+                cancel.release()
 
         task = asyncio.create_task(worker())
         app.state.workers.add(task)

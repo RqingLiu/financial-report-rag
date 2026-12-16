@@ -15,11 +15,21 @@ from finrag.agent.conversation_planning import (
     RetainedResult,
     can_reconsider_clarification,
     clarification_plan,
+    link_comparison_layout,
+    narrow_current_need,
     plan_conversation_request,
+    prune_history_delivery,
     reconcile_provenance,
     validate_conversation_plan,
 )
-from finrag.agent.planner import Catalog, PipelineConfig, PlanRejected, Request, plan_request
+from finrag.agent.planner import (
+    Catalog,
+    PipelineConfig,
+    PlanCacheMiss,
+    PlanRejected,
+    Request,
+    plan_request,
+)
 from finrag.agent.runner import execute
 from finrag.agent.state import Conversation, ConversationTurn, ResolvedIntent, TurnResult
 from finrag.serving.config import ServingConfig
@@ -87,6 +97,206 @@ def receipt(scope, focus, quote, *, temporal_quote=None, temporal_source="user_q
         },
     )
     return ConversationPlan(intent=focus, research=research, retained_result_ids=list(kept))
+
+
+@pytest.mark.parametrize(
+    ("question", "boundary", "expected"),
+    [
+        ("那主要是直销还是经销？", "shared", True),
+        ("Was that a licensing or a distribution arrangement?", "shared", True),
+        ("那主要是直销还是经销，也放上上轮结果？", "shared", False),
+        ("Is that distribution, and can you show the old numbers?", "shared", False),
+        ("那主要是直销还是经销？再给金额。", "shared", False),
+        ("那主要是直销还是经销？", "separate_task", False),
+        ("那主要是直销还是经销？", "reading_context", False),
+        ("那主要是直销还是经销？", "unknown_history", False),
+        ("那主要是直销还是经销？", "confirmed_basis", False),
+        ("那主要是直销还是经销？", "other_period", False),
+    ],
+)
+def test_history_delivery_pruning_preserves_queries_and_explicit_followups(question, boundary, expected):
+    old = "ORBIT FY2024 的客户集中度怎么样？"
+    original = intent(old, ["ORBIT"], [2024])
+    prepared = prepare_research_turn(
+        conversation(saved=False), turn(2, question), [turn(1, old, result=delivered(original))],
+    )
+    request, context = prepared.request, prepared.planning_context
+    focus = intent(question, ["ORBIT"], [2024], history_source_turn_ids=["t1"])
+    candidate = receipt(
+        [("ORBIT", [2024])], focus, question, temporal_quote=old, temporal_source="reading_context",
+    )
+    task, = candidate.research.tasks
+    candidate.research.needs.append(candidate.research.needs[0].model_copy(
+        update={"id": "history", "description": "Previous customer concentration result", "source_quote": old}
+    ))
+    task.need_ids.append("history")
+    if boundary == "separate_task":
+        candidate.research.tasks = [
+            task.model_copy(update={"need_ids": ["n1"]}),
+            task.model_copy(update={"id": "only_history", "need_ids": ["history"]}),
+        ]
+    elif boundary == "reading_context":
+        request = request.model_copy(update={"reading_context": old})
+    elif boundary == "unknown_history":
+        candidate.research.needs[1].source_quote = "An unsupported prior quote"
+    elif boundary == "confirmed_basis":
+        context = context.model_copy(update={"explicit_comparison_patch": True})
+    elif boundary == "other_period":
+        candidate.intent.fact_years = [2023]
+    catalog, config = Catalog([filing("ORBIT", 2024)]), PipelineConfig()
+    result, removed = prune_history_delivery(candidate, request, context, catalog, config)
+    if not expected:
+        assert not removed and result is candidate
+        return
+    assert removed == ["history"]
+    assert narrow_current_need(result, request, context).id == "n1"
+    assert result.intent == candidate.intent
+    assert result.research.companies == candidate.research.companies
+    assert [need.id for need in result.research.needs] == ["n1"]
+    assert result.research.tasks[0].model_dump(exclude={"need_ids"}) == task.model_dump(exclude={"need_ids"})
+    assert result.research.tasks[0].need_ids == ["n1"] and task.need_ids == ["n1", "history"]
+    assert validate_conversation_plan(result, request, context, catalog, config) is result
+
+
+@pytest.mark.parametrize("change", [
+    "valid", "comparison", "other_year", "added_result", "unowned_quote", "repeated_quote",
+    "depends", "background", "other_ticker", "pinned_history", "default_dates", "unknown_anchor",
+])
+def test_writer_handoff_separates_source_reports_and_history_from_delivery(change):
+    from finrag.agent.conversation_planning import research_writer_plan
+    from finrag.answering.generation import generate_answer
+
+    old = "ORBIT FY2022 的客户分类是按所在地吗？"
+    question = "那经销商也一样吗？" + ("也列出历史结果。" if change == "added_result" else "")
+    prior = intent(old, ["ORBIT"], [2022])
+    prepared = prepare_research_turn(
+        conversation(saved=False), turn(2, question), [turn(1, old, result=delivered(prior))],
+    )
+    request, context = prepared.request, prepared.planning_context
+    focus = intent(question, ["ORBIT"], [2022], history_source_turn_ids=["t1"])
+    resolved = receipt(
+        [("ORBIT", [2022, 2023])], focus, "经销商也一样吗", temporal_source="reading_context", temporal_quote=old,
+    )
+    plan = resolved.research
+    plan.needs.append(plan.needs[0].model_copy(update={
+        "id": "basis", "description": "Retrieve all annual trends and changes in rates", "source_quote": old,
+    }))
+    plan.tasks[0].need_ids.append("basis")
+    if change == "comparison":
+        context.explicit_comparison_patch = True
+    elif change == "other_year":
+        resolved.intent.fact_years = [2023]
+    elif change == "unowned_quote":
+        plan.needs[-1].source_quote = "invented history"
+    elif change == "repeated_quote":
+        plan.needs[-1].source_quote = plan.needs[0].source_quote
+    elif change == "depends":
+        plan.tasks[0].depends_on = ["prior"]
+    elif change == "background":
+        request = request.model_copy(update={"reading_context": old})
+    elif change == "other_ticker":
+        resolved.intent.tickers = ["OTHER"]
+    elif change == "unknown_anchor":
+        resolved.intent.history_source_turn_ids = ["another-turn"]
+    elif change == "pinned_history":
+        context.required_history_turn_id = "t1"
+    elif change == "default_dates":
+        plan.temporal_scope.source = "catalog_default"
+    original = plan.model_dump(mode="json")
+    projected = research_writer_plan(resolved, request, context)
+    if change != "valid":
+        assert projected is None
+        return
+    assert projected["reference_questions"] == [old]
+    assert projected["fact_years"] == [2022] and projected["source_reports"] == {"ORBIT": [2022, 2023]}
+    assert [n["role"] for n in projected["needs"]] == ["request", "context"]
+    evidence = [{"citation": "E1", "text": "Customer location. Distributors are excluded."}]
+    data = {
+        "plan": original, "runtime_evidence": evidence,
+        "inputs": {"original_question": question, "as_of": AS_OF, "reading_context": "", "confirmed_context": {}},
+        "conversation_resolution": resolved.model_dump(mode="json", include={"intent"}),
+    }
+
+    class Writer:
+        def generate(self, messages, **kwargs):
+            payload = json.loads(messages[1]["content"])
+            assert payload["evidence"] == evidence and payload["plan"] == projected
+            assert "Retrieve all annual trends" not in messages[1]["content"]
+            return {"finish_reason": "stop", "answer": json.dumps({
+                "sections": [
+                    {"need_ids": [k], "answer": text, "status": status, "missing_evidence": gaps, "citations": ["E1"]}
+                    for k, text, status, gaps in [
+                        ("n1", "经销商不在统计范围内[E1]。", "partial", ["经销商适用的口径"]),
+                        ("basis", "客户按所在地分类[E1]。", "supported", []),
+                    ]
+                ], "limitations": [],
+            })}
+
+    result = generate_answer(data, Writer(), research_view=True, writer_plan=projected)
+    assert result["presentation_audit"]["delivery_plan"] == projected
+    assert result["structured_answer"]["sections"][0]["status"] == "partial"
+    assert "经销商适用的口径" in result["answer"]
+    assert plan.model_dump(mode="json") == original and "tasks" in original
+    with pytest.raises(PlanRejected, match="writer_plan_mismatch"):
+        generate_answer(data, Writer(), research_view=True, writer_plan={**projected, "needs": projected["needs"][:1]})
+
+
+@pytest.mark.parametrize(("extra", "is_layout"), [
+    ("show them side by side", True),
+    ("show their gross margins side by side", False),
+])
+def test_comparison_layout_reuses_scoped_tasks_but_cannot_repair_a_new_metric(extra, is_layout):
+    question = f"Find ORBIT and AXIS FY2024 revenue, {extra}."
+    request = Request(question=question, as_of=AS_OF)
+    focus = intent(question, ["ORBIT", "AXIS"], [2024])
+    candidate = receipt([("ORBIT", [2024]), ("AXIS", [2024])], focus, question)
+    task = candidate.research.tasks[0]
+    candidate.research.tasks = [
+        task.model_copy(update={"id": "t1", "tickers": ["ORBIT"]}),
+        task.model_copy(update={"id": "t2", "tickers": ["AXIS"]}),
+    ]
+    candidate.research.needs.append(candidate.research.needs[0].model_copy(
+        update={"id": "n2", "source_quote": extra}
+    ))
+    result = link_comparison_layout(candidate, request)
+    if not is_layout:
+        assert result is None
+        return
+    repaired, need_id = result
+    assert need_id == "n2"
+    assert [t.need_ids for t in repaired.research.tasks] == [["n1", "n2"], ["n1", "n2"]]
+    assert [t.dense_queries for t in repaired.research.tasks] == [
+        t.dense_queries for t in candidate.research.tasks
+    ]
+    assert [t.need_ids for t in candidate.research.tasks] == [["n1"], ["n1"]]
+
+
+def test_conversation_cache_probe_only_uses_a_valid_exact_planning_receipt(tmp_path):
+    question = "What does ORBIT FY2024 disclose about exports?"
+    prepared = prepare_research_turn(conversation(saved=False), turn(1, question), [])
+    catalog = Catalog([filing("ORBIT", 2024)])
+    reply = receipt(
+        [("ORBIT", [2024])], intent(question, ["ORBIT"], [2024]), question,
+    )
+    reply.research.as_of = prepared.request.as_of
+    request, context = prepared.request, prepared.planning_context
+
+    class Model:
+        def generate(self, messages, **kwargs):
+            return {"answer": reply.model_dump_json(), "finish_reason": "stop"}
+
+    with pytest.raises(PlanCacheMiss):
+        plan_conversation_request(request, context, catalog, PipelineConfig(), None, tmp_path, cache_only=True)
+    expected, _ = plan_conversation_request(request, context, catalog, PipelineConfig(), Model(), tmp_path)
+    cached, event = plan_conversation_request(
+        request, context, catalog, PipelineConfig(), None, tmp_path, cache_only=True,
+    )
+    assert cached == expected and event["cached"]
+    with pytest.raises(PlanCacheMiss):
+        plan_conversation_request(
+            request.model_copy(update={"question": f"{question} Explain the material risks."}),
+            context, catalog, PipelineConfig(), None, tmp_path, cache_only=True,
+        )
 
 
 @pytest.mark.parametrize(
@@ -333,6 +543,20 @@ def test_research_graph_uses_one_planning_call_for_intent_and_tasks(monkeypatch,
     assert generation["prompt_version"].endswith("-conclusion-first") is focus
     assert ("先给本轮结论" in model.messages[1][0]["content"]) is focus
     assert json.loads(model.messages[1][1]["content"])["resolved_intent"]["metric"] is None
+
+    supervisor_model = Model()
+    scoped = execute(
+        p.request, ServingConfig(conversation_focus=focus), store, supervisor_model, None,
+        conversation_planning=p.planning_context, supervisor_resolution=response,
+    )
+    assert scoped["agent"]["outcome"] == "answered"
+    assert supervisor_model.messages == [model.messages[-1]]
+    assert scoped["generation"]["prompt_version"] == trace["generation"]["prompt_version"]
+    for key in ("structured_answer", "raw_json_answer"):
+        assert scoped["generation"][key] == trace["generation"][key]
+    # Only the UI rendering changes. A bare amount still needs the fiscal year and unit.
+    assert scoped["generation"]["answer"] == "**ACME FY2025 revenue in millions**\n\nRevenue 100 [E1]"
+    assert scoped["generation"]["presentation_audit"]["display_order"] == ["n1"]
 
 
 @pytest.mark.parametrize(

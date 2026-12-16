@@ -123,3 +123,56 @@ def test_translated_segment_must_be_literal_and_distinct_from_legal_issuer(quest
         Request(question="与上年相比，经营利润率变化了多少？", as_of="2026-03-01"), context, catalog,
     )
     assert bool(result) == accepted
+
+
+@pytest.mark.parametrize(
+    ("previous", "statements", "accepted"),
+    [
+        ("网络服务 2025 收入和经营利润是多少？", ("NCS revenue[E1]", "NCS operating income[E1]"), True),
+        ("NOVA 2025 收入和经营利润是多少？", ("NCS revenue[E1]", "NCS operating income[E1]"), False),
+        ("不包括 网络服务 2025 收入和经营利润", ("NCS revenue[E1]", "NCS operating income[E1]"), False),
+        ("网络服务 2025 收入和经营利润是多少？", ("NCS revenue[E1]", "Operating income[E2]"), False),
+        ("网络服务 2025 收入和经营利润是多少？", ("NCS revenue[E1]", "Workflows operating income[E2]"), False),
+    ],
+)
+def test_localized_scope_requires_both_cited_operands_for_one_published_segment(previous, statements, accepted):
+    catalog, context = setup()
+    catalog = Catalog(catalog.filings, segment_labels={catalog.filings[0].id: {"NCS", "Workflows"}})
+    context.recent_users[0].question = previous
+    context.latest_focus.fact_years = [2025]
+    context.latest_focus.metric = "收入与经营利润"
+    context.latest_focus.business_scope = "网络服务"
+    binding = prior_operating_margin(
+        Request(question="与上年相比，经营利润率变化了多少？", as_of="2026-03-01"), context, catalog, statements,
+    )
+    assert bool(binding) == accepted
+    if binding:
+        assert binding[0] == "NCS"
+
+
+@pytest.mark.parametrize("fault", ["none", "amount", "label", "year", "issuer", "duplicate", "missing_ref", "legal"])
+def test_translated_focus_requires_a_unique_cited_pair(fault):
+    catalog, context = setup()
+    doc = catalog.filings[0]
+    catalog = Catalog([doc], segment_labels={doc.id: {"NCS", "Cloud Suite"}})
+    context.latest_focus.fact_years = [2025]
+    context.latest_focus.metric = "Revenue and operating income"
+    context.latest_focus.business_scope = "NCS" if fault != "label" else "Cloud Suite"
+    subject = "NOVA" if fault == "legal" else "网络服务"
+    context.recent_users[0].question = f"{subject} 2025 收入和经营利润"
+    sales = 560 if fault == "duplicate" else 330
+    text = (
+        "| Year Ended December 31,\n | 2024 | 2025\nRevenues: | |\nNCS | 440 | 560\n"
+        f"Cloud Suite | 300 | {sales}\nOperating income (loss): | |\n"
+        "NCS | 23 | 81\nCloud Suite | 35 | 81"
+    )
+    statements = [f"{subject} 2025 收入 560，经营利润 {82 if fault == 'amount' else 81} [E1]。"]
+    evidence = {"E2" if fault == "missing_ref" else "E1": {
+        "text": text, "ticker": "OTHER" if fault == "issuer" else "NOVA",
+        "fiscal_year": 2024 if fault == "year" else 2025,
+    }}
+    result = prior_operating_margin(
+        Request(question="与上年相比，经营利润率变化了多少？", as_of="2026-03-01"), context, catalog,
+        statements, evidence=evidence,
+    )
+    assert bool(result) == (fault == "none")

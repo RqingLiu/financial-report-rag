@@ -6,9 +6,9 @@ from datetime import date
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, field_validator
 
-from finrag.agent.scope import EXCLUDE, report_year_constraints
+from finrag.agent.scope import EXCLUDE, FilingPreference, report_year_constraints
 from finrag.core.files import atomic_json, digest, read_jsonl
 from finrag.core.models import Filing
 from finrag.ingestion.chunk import token_count
@@ -35,6 +35,83 @@ class ConfirmedContext(Contract):
 
 
 class Request(Contract):
+    # Internal handoff only. The public request schema and model payload cannot set it.
+    _source_documents: frozenset[str] | None = PrivateAttr(default=None)
+
+    _filing_preferences: tuple[FilingPreference, ...] = PrivateAttr(default=())
+    _research_focus: dict[str, str] = PrivateAttr(default_factory=dict)
+
+    _research_metric: str | None = PrivateAttr(default=None)
+
+    _verified_history: tuple[tuple[str, str], ...] = PrivateAttr(default=())
+
+    _checked_plan: str | None = PrivateAttr(default=None)
+
+    def handoff_digest(self, catalog, plan, config):
+        """Only identical worker inputs may reuse the Supervisor's semantic validation."""
+        docs = []
+        for key in sorted(self._source_documents or ()):
+            doc = catalog.by_id.get(key)
+            if not doc or doc.filed_at > str(self.as_of) or doc.form != "10-K":
+                raise PlanRejected("invalid_handoff_document")
+            docs.append((key, doc.ticker, doc.fiscal_year, doc.accession, doc.sha256, doc.filed_at))
+        if not docs or {(d[1], d[2]) for d in docs} != {
+            (c.ticker, year) for c in plan.companies for year in c.report_years
+        }:
+            raise PlanRejected("invalid_handoff_scope")
+        return digest(json.dumps([self.model_dump_json(), plan.model_dump_json(),
+                                  config.model_dump_json(), docs, self._verified_history]))
+
+    def with_checked_plan(self, catalog, plan, config):
+        scoped = self.model_copy()
+        scoped.history_provenance(catalog, plan)
+        scoped._checked_plan = self.handoff_digest(catalog, plan, config)
+        return scoped
+
+    def check_handoff(self, catalog, plan, config):
+        if self._checked_plan is None:
+            return False
+        if self._checked_plan != self.handoff_digest(catalog, plan, config):
+            raise PlanRejected("changed_worker_handoff")
+        return True
+
+    def with_verified_history(self, pins):
+        scoped = self.model_copy()
+        scoped._verified_history = tuple(pins)
+        return scoped
+
+    def history_provenance(self, catalog, plan):
+        """Revalidate Supervisor-bound source pins against the worker's current catalog."""
+        if not self._verified_history:
+            return ""
+        issuers = set()
+        selected = {(c.ticker, year) for c in plan.companies for year in c.report_years}
+        for key, expected_hash in self._verified_history:
+            doc = catalog.by_id.get(key)
+            if (not doc or key not in (self._source_documents or ()) or doc.sha256 != expected_hash
+                    or doc.form != "10-K" or doc.filed_at > str(min(self.as_of, plan.as_of))
+                    or (doc.ticker, doc.fiscal_year) not in selected):
+                raise PlanRejected("unverified_history_pin")
+            issuers.add(doc.ticker)
+        return " ".join(sorted(issuers))
+
+    def with_research_focus(self, focus, *, metric=None):
+        scoped = self.model_copy()
+        scoped._research_focus = dict(focus)
+        scoped._research_metric = metric if "drivers" in focus.values() else None
+        return scoped
+
+    def with_filings(self, preferences):
+        scoped = self.model_copy()
+        scoped._filing_preferences = tuple(preferences)
+        return scoped
+
+    def within_documents(self, ids):
+        scoped = self.model_copy()
+        documents = frozenset(ids)
+        scoped._source_documents = documents if self._source_documents is None else self._source_documents & documents
+        return scoped
+
     question: str = Field(min_length=1, max_length=16000)
     reading_context: str = Field(default="", max_length=24000)
     confirmed_context: dict | None = None
@@ -133,6 +210,10 @@ class PipelineConfig(Contract):
 
 
 class PlanRejected(ValueError):
+    data_rejection: str | None = None
+
+
+class PlanCacheMiss(LookupError):
     pass
 
 
@@ -298,7 +379,7 @@ BUSINESS_SCOPE_GUIDANCE = """
 catalog 中的 business_references 是在本轮截止日前已披露的业务分部名称和来源报告。用户要求查询其中某个确切名称时，可用原问或允许的历史中逐字的名称作为 source_mention，ticker 取所属发行人。保留实际业务范围。只问分部时不要查公司合并指标，也不要把业务分部名当作另一家上市公司。排除一个分部并不排除发行人其他业务。含糊或未验证的业务名先澄清。
 已明确分部和可沿用的比较期间，只问该分部利润率时先核对分部披露。如果仅能用同口径的分部经营利润除以分部收入作答，标明这是经营利润率。如果多种口径均有披露且选择会改变结论，再澄清。
 """
-PLANNER_PROMPT = """你是SEC财报检索规划器，输出json；不回答财务问题，不编造数字或SQL。
+FILING_RULES = """你是SEC财报检索规划器，输出json；不回答财务问题，不编造数字或SQL。
 根据原问、用户阅读背景、已确认约束和语料catalog规划。catalog仅说明可用报告，不代表用户要查全部公司。
 公司通过名称/别名/上下文映射至catalog ticker；中文与英文公司标识连写也有效，不要求空格。
 不在catalog的公司放unavailable_entities，不替换成别家公司。需要比较且一方缺材料，可检索已知部分并说明限制。
@@ -314,11 +395,16 @@ source只能是user_question、reading_context、confirmed_context、catalog_def
 比较时不同公司的同名FY不等于相同实际起止日，应保留实际期间并说明可比性；若比较必须对齐的时间/基准缺失且会改变答案，具体澄清，不能静默取最新年或共同交集。澄清时tasks为空，不执行检索/生成。部分市场份额等需额外澄清不必阻止其余可回答部分。
 '目前市场份额'等缺时间/市场口径时先回答可支持的产品关系，limitations列出其余需澄清/外部材料的部分，不整题拒绝。
 无公司或无明确取证目标且无法从已确认上下文恢复时action=clarify，列具体问题。不因英文ticker连写中文而澄清。
-截止日、公司范围等执行约束放入对应字段，不创建无取证任务的need；每个need必须被tasks.need_ids覆盖。所有可回答/需要披露缺项的信息需求分配need ID，确保原问所有子问都有need，不能只保留第一个指标。
-最多4个retrieve任务，每任务最多2条英文dense_queries（独立完整描述取证目标）；中文概念翻译而不是固定同义词替换。
+"""
+SEARCH_TASK_RULES = """最多4个retrieve任务，每任务最多2条英文dense_queries（独立完整描述取证目标）；中文概念翻译而不是固定同义词替换。
 每任务keywords是3–8个具体英文检索词组，如指标/产品/风险术语，不要公司名/财年/Item编号/目录等元数据词来匹配正文。
 相关信息需求可合为一个任务，need_ids映射所有需求；跨年比较任务通常包含同一公司的全部已选财年。
-只支持retrieve，depends_on通常为空；计算/季度/预测工具未开放，limitations说明缺能力，但仍检索支持事实/公式的原文。
+"""
+PLANNER_PROMPT = (
+    FILING_RULES
+    + "截止日、公司范围等执行约束放入对应字段，不创建无取证任务的need；每个need必须被tasks.need_ids覆盖。所有可回答/需要披露缺项的信息需求分配need ID，确保原问所有子问都有need，不能只保留第一个指标。\n"
+    + SEARCH_TASK_RULES
+    + """只支持retrieve，depends_on通常为空；计算/季度/预测工具未开放，limitations说明缺能力，但仍检索支持事实/公式的原文。
 参数之外不得增加字段。action非retrieve时tasks为空；retrieve时companies/needs/tasks均非空。
 JSON结构示例（值仅作格式示意，不能当本题实体）：
 {"action":"retrieve","as_of":"2020-01-01","companies":[{"ticker":"EXAMPLE","source_mention":"Example","report_years":[2019]}],
@@ -328,6 +414,7 @@ JSON结构示例（值仅作格式示意，不能当本题实体）：
 "clarification_questions":[],"unavailable_entities":[],"limitations":[],"period_interpretation":"User-provided report FY; actual value periods must be checked in tables",
 "temporal_scope":{"analysis_period":"Requested fiscal year","source":"user_question","source_quote":"exact period words from the question","rationale":"The question explicitly specifies a fiscal period; check actual dates in evidence"}}
 """
+)
 
 
 def validate_plan(
@@ -445,7 +532,7 @@ def validate_plan(
             for phrase, ticker in catalog.business_mentions(request_text, plan.as_of).items():
                 row = issuer_aliases[ticker]
                 issuer_aliases[ticker] = {**row, "aliases": [*row["aliases"], phrase]}
-            required, excluded_years = report_year_constraints(request_text, issuer_aliases)
+            required, excluded_years = report_year_constraints(request_text, issuer_aliases, planned=years_by_company)
         except ValueError as exc:
             raise PlanRejected(str(exc)) from None
         for ticker, years in years_by_company.items():
@@ -610,6 +697,7 @@ def _plan_with_contract(
     should_cache=None,
     purpose="query_planning",
     allow_repair=True,
+    cache_only=False,
 ):
     text = (
         request.question
@@ -672,19 +760,29 @@ def _plan_with_contract(
     ]
     key = digest(json.dumps([version, messages], ensure_ascii=False))
     path = Path(cache_dir) / f"{key}.json"
+    parse_response = getattr(response_type, "parse_planner_reply", None)
+    parsing = {}
+
+    def parse(raw):
+        parsing.clear()
+        return parse_response(raw, parsing) if parse_response else response_type.model_validate_json(raw)
+
     cached = path.exists()
     if cached:
         result = json.loads(path.read_text())
-        plan = response_type.model_validate_json(result["answer"])
+        plan = parse(result["answer"])
         plan = check(plan) or plan
         return plan, {
             "cached": True,
+            **parsing,
             "cache_key": key,
             "api_result": result,
             "messages": messages,
             "prompt_version": version,
             "repairs": 0,
         }
+    if cache_only:
+        raise PlanCacheMiss(key)
     repairs = 0
     for attempt in range(2):
         from finrag.agent.policy import check_control, claim_repair
@@ -697,7 +795,7 @@ def _plan_with_contract(
             raise PlanRejected("planner_response_truncated")
         try:
             try:
-                plan = response_type.model_validate_json(result["answer"])
+                plan = parse(result["answer"])
             except ValidationError as exc:
                 # Field locations/types help the single repair; never echo input values.
                 fields = [
@@ -726,6 +824,7 @@ def _plan_with_contract(
             atomic_json(path, result)
         return plan, {
             "cached": False,
+            **parsing,
             "cache_key": key,
             "api_result": result,
             "messages": messages,

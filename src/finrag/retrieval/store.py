@@ -20,12 +20,22 @@ from finrag.retrieval.lexical import query_terms, replace_second_variants, terms
 from finrag.serving.errors import ServingError
 
 
+def publication_signature(filing, config, blocks, chunks):
+    """Canonical, order-independent source and chunk payloads used for publish and audit."""
+    def ordered(items):
+        return sorted(items, key=lambda v: v["id"])
+
+    signed = [filing.model_dump(), config.model_dump(), ordered(blocks), ordered(chunks)]
+    return digest(json.dumps(signed, sort_keys=True, ensure_ascii=False))
+
+
 class LiveStore:
     def __init__(self, dsn, config, index_config):
         self.config, self.index_config = config, index_config
         self.index_id = config_id(index_config)
         # Namespace validated by ServingConfig; SQL identifiers still quoted.
         self.ns = sql.Identifier(config.namespace)
+        self._turn_catalog = None
         self.connection = psycopg.connect(
             dsn,
             autocommit=True,
@@ -125,6 +135,18 @@ class LiveStore:
         )
 
     def catalog(self):
+        """Reuse the published filing view within one request control."""
+        control = current_control()
+        if control is None:
+            return self._read_catalog()
+        cached = self._turn_catalog
+        if cached is not None and cached[0] is control:
+            return cached[1]
+        catalog = self._read_catalog()
+        self._turn_catalog = (control, catalog)
+        return catalog
+
+    def _read_catalog(self):
         rows = self.connection.execute(
             sql.SQL(
                 "SELECT d.metadata,d.company FROM {} d JOIN {} p "
@@ -318,6 +340,7 @@ class LiveStore:
                     sql.SQL("UPDATE {} SET company=%s WHERE id=%s").format(self.table("documents")),
                     (Jsonb(company), row["id"]),
                 )
+        self._turn_catalog = None
         return {"ticker": ticker, "documents": len(rows)}
 
     def refresh_segment_labels(self, document_id, raw):
@@ -343,6 +366,7 @@ class LiveStore:
                     sql.SQL("UPDATE {} SET company=%s WHERE id=%s").format(self.table("documents")),
                     (Jsonb({**company, "segment_labels": labels}), document_id),
                 )
+        self._turn_catalog = None
         return {"document_id": document_id, "segment_labels": labels}
 
     def publish(self, filing, blocks, chunks, vectors, company=None, *, segment_labels=None):
@@ -373,17 +397,8 @@ class LiveStore:
             for v in vectors
         ):
             raise ServingError("invalid_publication_vector")
-        signature = digest(
-            json.dumps(
-                [
-                    filing.model_dump(),
-                    self.index_config.model_dump(),
-                    [b.model_dump() for b in sorted(blocks, key=lambda b: b.id)],
-                    [c.model_dump() for c in sorted(chunks, key=lambda c: c.id)],
-                ],
-                sort_keys=True,
-                ensure_ascii=False,
-            )
+        signature = publication_signature(
+            filing, self.index_config, [b.model_dump() for b in blocks], [c.model_dump() for c in chunks],
         )
         company = dict(
             company
@@ -482,6 +497,7 @@ class LiveStore:
                 sql.SQL("INSERT INTO {} VALUES (%s,%s,%s,%s)").format(self.table("publications")),
                 (filing.id, self.index_id, signature, len(chunks)),
             )
+        self._turn_catalog = None
         return {"document_id": filing.id, "status": "published", "chunks": len(chunks)}
 
     def ann_kind(self):
@@ -489,11 +505,19 @@ class LiveStore:
             "SELECT am.amname FROM pg_index i "
             "JOIN pg_class t ON t.oid=i.indrelid JOIN pg_namespace n ON n.oid=t.relnamespace "
             "JOIN pg_class idx ON idx.oid=i.indexrelid JOIN pg_am am ON am.oid=idx.relam "
-            "WHERE n.nspname=%s AND t.relname='chunks' AND i.indisvalid "
+            "JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=i.indkey[0] "
+            "JOIN pg_opclass op ON op.oid=i.indclass[0] "
+            "WHERE n.nspname=%s AND t.relname='chunks' AND i.indisvalid AND i.indisready "
+            "AND i.indpred IS NULL AND i.indnkeyatts=1 AND a.attname='embedding' "
+            "AND op.opcname='vector_cosine_ops' "
             "AND am.amname IN ('hnsw','ivfflat')",
             (self.config.namespace,),
         ).fetchall()
         return [r["amname"] for r in rows]
+
+    def vector_ready(self):
+        mode = self.config.vector_search
+        return mode == "exact" or self.ann_kind() == [mode]
 
     def build_ann(self, kind="hnsw", lists=32):
         if kind not in ("hnsw", "ivfflat") or not 1 <= lists <= 10000:
@@ -521,6 +545,8 @@ class LiveStore:
                 "USING {}(embedding vector_cosine_ops) {}"
             ).format(name, self.table("chunks"), sql.SQL(kind), options)
         )
+        if self.ann_kind() != [kind]:
+            raise ServingError("requested_ann_index_not_available")
         self.connection.execute(sql.SQL("ANALYZE {}").format(self.table("chunks")))
 
     def search(self, *args, **kwargs):
@@ -594,7 +620,7 @@ class LiveStore:
             )
             if vector is not None:
                 mode = self.config.vector_search
-                if mode != "exact" and self.ann_kind() != [mode]:
+                if not self.vector_ready():
                     raise ServingError("requested_ann_index_not_available")
                 if (
                     len(vector) != self.index_config.dimension

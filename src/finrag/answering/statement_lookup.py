@@ -98,8 +98,11 @@ def statement_series(text, period_end, labels, *, unit_note=None):
     start = header + (1 if inline else 2)
     inline_unit = UNITS.fullmatch(" ".join(cell.strip() for cell in rows[start] if cell.strip())) if start < len(rows) else None
     separate_unit = UNITS.fullmatch(unit_note.strip()) if unit_note else None
-    if inline_unit and separate_unit and inline_unit.groups() != separate_unit.groups():
-        return None
+    if inline_unit and separate_unit:
+        inline_basis = tuple((part or "").casefold() for part in inline_unit.groups())
+        separate_basis = tuple((part or "").casefold() for part in separate_unit.groups())
+        if inline_basis != separate_basis:
+            return None
     scale = inline_unit or separate_unit
     body = rows[start + bool(inline_unit) :]
     candidates = [row for row in body if row[0].strip().casefold() in labels]

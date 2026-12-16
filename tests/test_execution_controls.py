@@ -170,6 +170,54 @@ def test_batch_resume_counts_spend_unknown_holds_and_preserves_limit(tmp_path):
         ledger.reserve(".01", "fake", "independent")
 
 
+@pytest.mark.parametrize("project,batch,limit", [
+    (".5", ".20", "batch"),
+    (".20", ".5", "project"),
+    (".20", ".20", "project"),
+])
+def test_scoped_supervisor_uses_compact_headroom_but_answer_still_checks_its_ceiling(tmp_path, project, batch, limit):
+    ledger = Budget(tmp_path / "ledger.jsonl", project)
+    control = RunControl("late", RunPolicy(), answer_expected=True)
+    with budget_scope("batch", batch):
+        seed = ledger.reserve(".17", "fake", "earlier")
+        ledger.settle(seed, ".16", {})
+        with bind_control(control):
+            control.enter_node("supervisor_prepare")
+            planning = ledger.reserve(".013", "deepseek", "supervisor_planning")
+            hold = control.headroom_id
+            assert control.held[hold] == Decimal(".0180864")
+            ledger.settle(planning, ".003", {})
+            control.enter_node("answer")
+            with pytest.raises(BudgetExceeded) as refused:
+                ledger.reserve(".038", "deepseek", "answer")
+            assert refused.value.code == f"{limit}_budget_exhausted"
+            assert Decimal(refused.value.reservation["available_usd"]) == Decimal(".037")
+            assert control.headroom_id == hold
+            accepted = ledger.reserve(".022", "deepseek", "answer")
+            assert control.headroom_id is None
+            ledger.settle(accepted, ".006", {})
+    assert not ledger.snapshot()["unresolved_requests"]
+
+
+@pytest.mark.parametrize("mode", ["unscoped", "non_planner", "unsettled", "exact_bound"])
+def test_tight_project_does_not_bypass_scope_or_existing_holds(tmp_path, mode):
+    ledger = Budget(tmp_path / "ledger.jsonl", ".04")
+    control = RunControl("edge", RunPolicy(), answer_expected=True)
+    if mode == "unsettled":
+        ledger.reserve(".012", "fake", "unresolved")
+    prior = ledger.snapshot()
+    amount = ".0219136" if mode == "exact_bound" else ".013"
+    purpose = "query_planning" if mode == "non_planner" else "supervisor_planning"
+    with bind_control(control), pytest.raises(BudgetExceeded) as stopped:
+        if mode == "unscoped":
+            ledger.reserve(amount, "deepseek", purpose)
+        else:
+            with budget_scope("batch", ".1"):
+                ledger.reserve(amount, "deepseek", purpose)
+    assert stopped.value.code == "project_budget_exhausted"
+    assert not control.held and ledger.snapshot() == prior
+
+
 @pytest.mark.parametrize("mode,expected", [("connect", 2), ("read", 1), ("http", 1)])
 def test_only_known_unsubmitted_connection_can_retry(tmp_path, mode, expected):
     calls = []
@@ -574,3 +622,27 @@ def test_ledger_cleanup_failure_keeps_receipt_hold_and_rejects_delivery(monkeypa
     assert "generation" not in result and "PRIVATE" not in json.dumps(result)
     assert result["cleanup_error"]["type"] == "OSError"
     assert Decimal(ledger.snapshot()["unresolved_reserved_usd"]) == Decimal(".04")
+
+
+def test_catalog_snapshot_is_local_to_the_control_and_store(monkeypatch):
+    from finrag.retrieval.store import LiveStore
+
+    loads = []
+
+    def read(store):
+        item = object()
+        loads.append((store, item))
+        return item
+
+    monkeypatch.setattr(LiveStore, "_read_catalog", read)
+    first, second = LiveStore.__new__(LiveStore), LiveStore.__new__(LiveStore)
+    first._turn_catalog = second._turn_catalog = None
+    with bind_control(RunControl("same-id", RunPolicy())):
+        captured = first.catalog()
+        assert first.catalog() is captured
+        assert second.catalog() is not captured
+    with bind_control(RunControl("same-id", RunPolicy())):
+        next_turn = first.catalog()
+        assert next_turn is not captured and first.catalog() is next_turn
+    assert first.catalog() is not first.catalog()
+    assert len(loads) == 5

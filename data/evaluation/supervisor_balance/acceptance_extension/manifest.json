@@ -1,0 +1,13 @@
+{
+  "version": "supervisor-balance-holdout-extension-v1",
+  "include_frozen_controls": false,
+  "file_sha256": {
+    "inputs.jsonl": "6958664e27a025f10906ef12fb1d40652b37fd7402ef69c949b1990e937c739e",
+    "labels.jsonl": "0181399d329a379ce3b2d5952bb6e1eab30bb9e4c3923419aa76a53aaa1ab993",
+    "source_catalog.jsonl": "aa094260cbf3bb7fabd1ab6cc75689091a4e829de3cf6f3558d70f1bf22a71e9"
+  },
+  "review_status": "source_checked_pending_independent_review",
+  "rubric_sha256": "a4b76a2baf231dfad0a9d56a1227dd825d0ff623af2623c4c5cc827ad2c6b23c",
+  "base_dataset_manifest_sha256": "d82bfd3f02e791f9c0168c056019056747a8f5c4ef70425b42c088afa04232bf",
+  "origin": "Held-out Auditor scenarios grounded in the local published SEC annual filings"
+}

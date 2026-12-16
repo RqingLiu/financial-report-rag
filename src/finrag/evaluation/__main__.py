@@ -11,6 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="command", required=True)
     for name, help_text in {
+        "quality": "Audit cohorts or score saved receipts offline",
         "conversation-live": "Preflight or explicitly run the scoped conversation benchmark",
         "conversation-stages": "Diagnose saved conversational traces and export review packets",
         "conversation-replay": "Compare fixed financial prefixes and local source receipts offline",
@@ -33,6 +34,11 @@ def main():
     data.add_argument("--dataset", choices=["compound", "intents", "all"], default="all")
     subs.add_parser("build-intents", help="Rebuild the unfrozen intent draft; no API calls")
     args, rest = parser.parse_known_args()
+    if args.command == "quality":
+        from finrag.evaluation.quality import main as quality
+
+        quality(rest)
+        return
     if args.command == "conversation-live":
         from finrag.evaluation.conversation_live import main as conversation_live
 

@@ -185,3 +185,57 @@ def test_reformatting_preserves_research_focus_without_extending_history():
     expired = prepare_research_turn(c, later, [first, formatted, repeated]).planning_context
     assert [t.turn_id for t in expired.recent_users] == [formatted.id, repeated.id]
     assert expired.latest_focus is None and not expired.prior_report_ids
+
+
+@pytest.mark.parametrize("count", [13, 24, 25])
+def test_multi_source_capture_respects_shared_bound(count):
+    _, _, _, store = previous_turn()
+    sources = [
+        {"citation": f"E{i}", "document_id": "doc", "chunk_id": f"chunk-{i}",
+         "source_spans": [{"block_id": "b", "start": 100, "end": 110}]}
+        for i in range(1, count + 1)
+    ]
+    text = "Multiple references " + "".join(f"[E{i}]" for i in range(1, count + 1)) + "。\n[E1]"
+    snapshot = capture_presentation({
+        "agent": {"outcome": "answered"}, "inputs": {"as_of": "2026-03-01"},
+        "generation": {"structured_answer": {"sections": [{"status": "supported", "answer": text}]}},
+        "runtime_evidence": sources,
+    }, store)
+    if count > 24:
+        assert snapshot is None
+    else:
+        assert len(snapshot.citations) == count
+        assert snapshot.statements == [text.removesuffix("\n[E1]")]
+
+
+def test_formatting_keeps_joint_citations_and_uncited_caveats_intact():
+    from finrag.agent.presentation import presentation_rows
+
+    for text in ("Sales rose; costs rose[E1].", "Sales rose[E1]; unaudited.", "Sales rose[E1]; [E2]."):
+        assert presentation_rows([text]) == [text]
+    assert presentation_rows(["A[E1]; B[E2]"] * 13) == []
+
+
+def test_independently_cited_clauses_are_candidates_before_count_shortcut():
+    c, first, second, store = previous_turn()
+    first.result.presentation.statements = ["Alpha sold 100[E4]；Beta shipped 20[E4].", "Gamma forecast[E4]."]
+
+    class Model:
+        def generate(self, messages, **kwargs):
+            assert json.loads(messages[1]["content"])["statements"] == {
+                "1": "Alpha sold 100[E4]", "2": "Beta shipped 20[E4].", "3": "Gamma forecast[E4].",
+            }
+            return {"finish_reason": "stop", "answer": '{"rows":[1,2]}'}
+
+    prepared = prepare_research_turn(c, second, [first], presentation_reuse=True)
+    trace = execute_with_presentation(prepared, second, ServingConfig(presentation_reuse=True), store, Model(), None)
+    result = TurnResult.model_validate(trace["presentation_run_receipt"])
+    assert result.answer.splitlines()[2:] == ["| Alpha sold 100 | [E1] |", "| Beta shipped 20. | [E1] |"]
+    assert len(first.result.presentation.statements) == 2
+
+
+def test_adjacent_citation_belongs_to_the_previous_sentence():
+    from finrag.agent.presentation import SENTENCE
+
+    assert SENTENCE.split("Sales rose。 [E4][E5]") == ["Sales rose。 [E4][E5]"]
+    assert SENTENCE.split("Sales rose。\n[E4]") == ["Sales rose。", "[E4]"]

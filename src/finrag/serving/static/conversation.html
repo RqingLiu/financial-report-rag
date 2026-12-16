@@ -7,10 +7,15 @@
 <script type="module" src="/static/js/conversation.js"></script>
 </head>
 <body>
-<header><a href="/" class="brand">F<span>FinRAG</span></a><span class="subtle">SEC 财报研究</span><div class="header-status"><span id="mode-tag" class="mock-tag">正在读取模式</span><a id="single-link" href="/single" hidden>单轮查询</a><a href="/docs">API ↗</a></div></header>
+<header><a href="/" class="brand">F<span>FinRAG</span></a><span class="subtle">SEC 财报研究</span><div class="header-status"><span id="mode-tag" class="mock-tag">正在读取模式</span><a id="single-link" href="/single" hidden>单轮 Research</a><a href="/docs">API ↗</a></div></header>
 <main class="conversation-main">
-<div class="lab-heading"><div><div class="eyebrow">STATEFUL RESEARCH WORKFLOW</div><h1>多轮研究工作台</h1><p class="subtle">跟进一个问题，检查范围、证据与状态如何延续。</p></div><div class="session-tools"><select id="sessions" aria-label="历史会话"></select><button id="reload-session">刷新状态</button><button id="new-session">新建会话 ＋</button></div></div>
+<div class="lab-heading"><div><div class="eyebrow">FINRAG / SEC 10-K</div><h1>年报研究工作台</h1><p class="subtle">对照财务数据、年报原文与每一轮的执行记录。</p></div><div class="session-tools"><select id="sessions" aria-label="历史会话"></select><button id="reload-session">刷新状态</button><button id="new-session">新建会话 ＋</button></div></div>
 <div id="mode-banner" class="mock-banner" role="status"></div>
+<div id="architecture" class="architecture" hidden aria-label="默认架构">
+  <div><b>Supervisor</b><span>理解追问 · 确定范围与任务</span></div>
+  <span aria-hidden="true">→</span><div><b>Data / Research</b><span>按需计算与取证 · 独立任务并行</span></div>
+  <span aria-hidden="true">→</span><div><b>Supervisor</b><span>校验来源 · 写答或回退 · 提交</span></div>
+</div>
 <div id="notice" role="status" class="notice" hidden></div>
 <div class="conversation-layout">
 <section class="chat-panel"><div class="panel-heading"><h2>研究对话</h2><button id="demo" class="small" hidden>运行四轮示例 ↗</button></div>

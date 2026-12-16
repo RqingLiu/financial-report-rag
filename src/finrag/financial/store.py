@@ -7,10 +7,12 @@ from finrag.agent.policy import current_control
 from finrag.financial.facts import Fact, extract_facts
 
 VERSION = "annual-facts-v2"
+EXTENDED_VERSION = "annual-facts-v3"
 
 
 def publish_facts(store, filing, raw, catalog):
-    rows = extract_facts(raw, filing, catalog.filings)
+    version = store.config.financial_facts_version
+    rows = extract_facts(raw, filing, catalog.filings, allow_productive_assets=version == EXTENDED_VERSION)
     with store.connection.transaction():
         signature = store.connection.execute(
             sql.SQL(
@@ -39,7 +41,7 @@ def publish_facts(store, filing, raw, catalog):
             sql.SQL(
                 "DELETE FROM {} WHERE index_id=%s AND document_id=%s AND version=%s"
             ).format(store.table("financial_facts")),
-            (store.index_id, filing.id, VERSION),
+            (store.index_id, filing.id, version),
         )
         if rows:
             with store.connection.cursor() as cursor:
@@ -48,7 +50,7 @@ def publish_facts(store, filing, raw, catalog):
                         store.table("financial_facts")
                     ),
                     [
-                        (store.index_id, filing.id, VERSION, signature["signature"], filing.sha256,
+                        (store.index_id, filing.id, version, signature["signature"], filing.sha256,
                          filing.ticker, filing.filed_at, row.metric, row.fact_fy, row.anchor,
                          Jsonb(row.model_dump(mode="json")))
                         for row in rows
@@ -74,7 +76,7 @@ def read_facts(store, task, cutoff, report_ids):
                 "AND f.metric=ANY(%s) AND f.fact_fy=ANY(%s) "
                 "AND (%s OR f.document_id=ANY(%s)) ORDER BY f.filed DESC, f.document_id LIMIT 513"
             ).format(store.table("financial_facts"), store.table("publications"), store.table("documents")),
-            (store.index_id, VERSION, sorted({t.ticker for t in task.targets}), cutoff,
+            (store.index_id, store.config.financial_facts_version, sorted({t.ticker for t in task.targets}), cutoff,
              list(task.metrics), sorted({t.year for t in task.targets}), not report_ids, report_ids),
         ).fetchall()
     if len(rows) > 512:

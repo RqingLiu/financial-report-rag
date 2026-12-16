@@ -24,6 +24,20 @@ EARNINGS = re.compile(
 )
 
 
+def column_directive(question):
+    """Only a positive, unambiguous instruction to remember one reported column."""
+    if (re.search(r"不|别|如果|假设|是否|要不要|能否|可以吗|\b(?:if|not|never|could|should)\b", question, re.IGNORECASE)
+            or RESTATED.search(question) or len(re.findall(ANCHOR, question, re.IGNORECASE)) != 1):
+        return None
+    match = re.search(
+        rf"(?:^|[，,；;。.!?！？\n])\s*(?:我想|请|先)?(?:把|将)([^，,；;。.!?！？\n]{{1,160}}?)"
+        rf"(?:记|存|设|保存|设定)(?:为|作|成)\s*{ANCHOR}(?=\s*[,，。；;.!！]|\s*$)"
+        rf"|\b(?:remember|save|set) ([^,;.?!\n]{{1,160}}?) as (?:the |a )?{ANCHOR}\b", question, re.IGNORECASE,
+    )
+    years = explicit_fiscal_years(match[1] or match[2]) if match else set()
+    return next(iter(years)) if len(years) == 1 else None
+
+
 def requested_comparison(question):
     matches = list(DIRECTIVE.finditer(question))
     if len(matches) != 1 or re.search(
@@ -73,11 +87,13 @@ def validated_definition(result, request, context, catalog):
         and focus.tickers == [ticker]
         and context.latest_focus_turn_id in intent.history_source_turn_ids
         and focus.business_scope
-        and focus.business_scope.casefold() in intent.business_scope.casefold()
+        and (focus.business_members == intent.business_members if intent.business_members or focus.business_members
+             else focus.business_scope.casefold() in intent.business_scope.casefold())
     )
     explicit_subject = (
         catalog.mentions(request.question) == {ticker}
-        and intent.business_scope.casefold() in request.question.casefold()
+        and (all(name.casefold() in request.question.casefold() for name in intent.business_members)
+             if intent.business_members else intent.business_scope.casefold() in request.question.casefold())
     )
     if not (inherited_subject or explicit_subject):
         raise PlanRejected("comparison_definition_subject_unverified")
@@ -96,6 +112,7 @@ def validated_definition(result, request, context, catalog):
         ticker=ticker,
         metric=intent.metric,
         business_scope=intent.business_scope,
+        business_members=intent.business_members,
         base_fiscal_year=year,
         presentation=presentation,
         unit=intent.unit,
@@ -127,11 +144,16 @@ def comparison_after_turn(previous, turn, result, *, interrupted=False):
         and intent
         and result.answer.strip()
         and result.outcome in {Outcome.ANSWERED, Outcome.PARTIAL}
-        and requested_comparison(turn.input.raw_message)
-        == (basis.base_fiscal_year, basis.presentation)
+        and (
+            requested_comparison(turn.input.raw_message) == (basis.base_fiscal_year, basis.presentation)
+            or (result.outcome == Outcome.ANSWERED and basis.presentation == "reported"
+                and basis.source_document_id and result.report_document_ids == [basis.source_document_id]
+                and column_directive(turn.input.raw_message) == basis.base_fiscal_year)
+        )
         and intent.tickers == [basis.ticker]
         and intent.metric == basis.metric
         and intent.business_scope == basis.business_scope
+        and intent.business_members == basis.business_members
         and basis.base_fiscal_year in intent.fact_years
     ):
         pin = None

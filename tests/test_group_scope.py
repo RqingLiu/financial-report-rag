@@ -104,3 +104,50 @@ def test_group_plan_rejects_unavailable_reports_ambiguous_antecedents_and_new_sc
         }
     )
     assert not propose_group_plan(current, wrong_issuer, catalog)
+
+
+def test_structured_scope_survives_serialization_and_preserves_punctuation():
+    from finrag.agent.group_scope import bind_members
+    from finrag.agent.state import ComparisonBasis
+
+    parts = ["R&D", "Compute/Storage", "Field Services"]
+    ctx, _ = group_context(raw="ACME R&D, Compute/Storage, and Field Services for FY2025.")
+    focus = ctx.latest_focus.model_copy(update={"business_members": parts, "business_scope": None})
+    bound = bind_members(focus, ctx.recent_users)
+    assert ResolvedIntent.model_validate_json(bound.model_dump_json()).business_members == parts
+    assert bound.business_scope == " + ".join(parts)
+    basis = ComparisonBasis(ticker="ACME", business_scope=bound.business_scope, business_members=parts,
+                            metric="revenue", base_fiscal_year=2025, presentation="reported")
+    assert ComparisonBasis.model_validate_json(basis.model_dump_json()).business_members == parts
+    with pytest.raises(ValueError, match="comparison_group_mismatch"):
+        ComparisonBasis.model_validate({**basis.model_dump(), "business_scope": "Other"})
+    for bad in [parts[:1], ["Cloud", "cloud "], ["", "X"], parts + ["New", "Other"]]:
+        with pytest.raises(ValueError):
+            ResolvedIntent.model_validate({**bound.model_dump(), "business_members": bad})
+
+
+@pytest.mark.parametrize(("question", "expected"), [
+    ("ACME Networks and Devices", ["Networks", "Devices"]),
+    ("ACME Networks/Devices", []),
+    ("ACME Networks and Devices excluding Devices", []),
+    ("ACME Networks only", []),
+    ("ACME Networks and DevicesPlus", []),
+])
+def test_legacy_labels_need_a_user_source(question, expected):
+    from finrag.agent.group_scope import bind_members
+
+    ctx, _ = group_context(raw=question)
+    ctx.latest_focus.business_scope = "Networks; Devices"
+    assert bind_members(ctx.latest_focus, ctx.recent_users).business_members == expected
+    assert bind_members(ctx.latest_focus, []).business_members == []
+
+
+def test_display_label_cannot_expand_an_explicit_group():
+    from finrag.agent.group_scope import bind_members
+
+    context, _ = group_context()
+    focus = context.latest_focus
+    focus.business_members = ["Networks", "Devices"]
+    assert bind_members(focus, context.recent_users).business_members == focus.business_members
+    focus.business_scope = "Networks + Devices + Cloud"
+    assert not bind_members(focus, context.recent_users).business_members

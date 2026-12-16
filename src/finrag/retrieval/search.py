@@ -5,13 +5,17 @@ from time import perf_counter
 
 from finrag.agent.planner import PipelineConfig, PlanRejected
 from finrag.agent.policy import check_control
+from finrag.agent.scope import SourceConstraint
 from finrag.core.models import Hit
 from finrag.ingestion.chunk import config_id
 from finrag.retrieval.context import EvidenceStore, build_context
 from finrag.retrieval.fusion import interleave
 
 
-def prepare_searches(plan, catalog, config):
+def prepare_searches(plan, catalog, config, *, request=None):
+    constraint = SourceConstraint.resolve(request, catalog, plan.companies) if request else None
+    if constraint is not None and (not constraint.document_ids or constraint.as_of != str(plan.as_of)):
+        raise PlanRejected("exclusive_filing_unavailable")
     scopes = {s.ticker: s for s in plan.companies}
     jobs = []
     for task in plan.tasks:
@@ -19,7 +23,11 @@ def prepare_searches(plan, catalog, config):
         for ticker in task.tickers:
             for doc_id in catalog.documents(scopes[ticker], plan.as_of):
                 f = catalog.by_id[doc_id]
+                if constraint is not None and doc_id not in constraint.document_ids:
+                    continue
                 grouped[(ticker, f.fiscal_year)].append(f.id)
+            if constraint is not None and not any(key[0] == ticker for key in grouped):
+                raise PlanRejected("exclusive_filing_unavailable")
         if len(grouped) > config.max_groups_per_task:
             raise PlanRejected("scope_group_resource_limit")
         for (ticker, year), docs in sorted(grouped.items()):
@@ -113,10 +121,15 @@ class PlannedRetriever:
             repository, config.source_cache_blocks, config.source_cache_characters
         )
 
-    def search(self, plan, config, trace):
-        jobs = prepare_searches(plan, self.catalog, config)
+    def search(self, plan, config, trace, request=None):
+        jobs = prepare_searches(plan, self.catalog, config, request=request)
+        allowed = {(job["task_id"], tuple(job["group"])): frozenset(job["documents"]) for job in jobs}
         if hasattr(self.repository, "prepare_jobs"):
             jobs = self.repository.prepare_jobs(jobs, plan)
+        if any(not job["documents"] or set(job["documents"]) - allowed.get(
+            (job["task_id"], tuple(job["group"])), frozenset()
+        ) for job in jobs):
+            raise PlanRejected("source_constraint_widened")
         if {d for j in jobs for d in j["documents"]} - self.indexed_documents:
             raise PlanRejected("requested_document_not_indexed")
         queries = list(dict.fromkeys(j["query"] for j in jobs if j["method"] == "dense"))
@@ -151,6 +164,8 @@ class PlannedRetriever:
                         s["outputs"]["search_attempts"] = getattr(
                             self.repository, "search_diagnostics", []
                         )[diagnostics_start:]
+                    if any(hit.chunk.document_id not in job["documents"] for hit in found):
+                        raise PlanRejected("retrieved_document_outside_scope")
                     record = {
                         **job,
                         "hits": [h.model_dump() for h in found],

@@ -295,10 +295,10 @@ def score_reviews(packets, verdicts):
             ):
                 raise ValueError("invalid_conversation_dimension")
             quote = finding.get("answer_quote") or ""
-            if (score is not None and not quote) or quote not in p["actual_response"]:
+            if (score is not None and not quote.strip()) or quote not in p["actual_response"]:
                 raise ValueError("conversation_answer_excerpt_not_found")
             if any(
-                not source["quote"] or source["quote"] not in evidence.get(source["citation"], "")
+                not source["quote"].strip() or source["quote"] not in evidence.get(source["citation"], "")
                 for source in finding.get("source_excerpts", [])
             ):
                 raise ValueError("conversation_citation_excerpt_not_found")

@@ -25,3 +25,249 @@
 - [x] T23 Record the verified architecture and measurements in the bilingual README, review production boundaries and staged public files, and publish the opt-in workflow with its evaluated configuration.
 - [x] T24 Replay scope and disclosure boundaries from real failures, then verify the repair on fresh chronological requests without changing the frozen thresholds. The 30-pair retest used the original rubric and separate reference review.
 - [x] T25 Repair the handoff for same-filing annual amounts and their explanatory requests. A saved mixed trace, a second issuer in the PostgreSQL-backed service and fault tests verify the direction, source pins, cutoff and partial delivery without provider calls.
+- [x] T26 Check source-bound history before Supervisor planning. Reuse a single validated Research plan and retain mixed-worker coverage in [the 13-turn saved-trace replay](../../docs/evaluation.md#offline-supervisor-planning-replay).
+- [x] T27 Compare the released and optimized Supervisor on paired live requests with isolated cache conditions. Use the frozen rubric and report per-turn answer quality, planning calls, tokens, and end-to-end latency. The [full frozen cohort](../../docs/evaluation.md#full-rerun-after-the-mixed-explanation-retest) ran within the authorized budget; delivery and attribution regressions keep the promotion gate open.
+- [x] T28 Verify quantitative causal anchors and key comparative explanation requirements in mixed answers. [Two saved failures replayed, scored and estimated without provider calls](../../docs/evaluation.md#offline-mixed-explanation-repair).
+- [x] T29 Diagnose reservation refusals, a rejected comparison plan, and a Research attribution error in the full-run traces. Replay the repairs offline and explain the full-run score changes using the frozen denominators.
+- [x] T30 Restore bounded cold-plan fallback and verify result deduplication with recorded failures, safe scope checks and provider-free controls.
+- [ ] T31 Prepare and audit complementary source-linked scenarios, freeze development and independent splits, and predeclare the matched quality, token and latency comparison.
+- [ ] T32 Run the authorized matched comparison and iterate on development failures. Verify the promotion criteria on the frozen and independent cohorts before changing the serving configuration.
+- [ ] T33 Correct formula alias binding, render auditable cash bridges, and shorten independent disclosure replies. Replay the cold pilot receipts and verify fresh answers on both development cases.
+- [x] T34 Audit missing typed cash-purchase operands, backfill the opt-in fact version, and compare it with the original published snapshot.
+- [x] T35 Recover both registered comparison follow-ups in the chronological pilot, then check matched delivery, numeric quality, latency and token use again.
+- [x] T36 Replay the missing summary and the explicit prior-basis switch. The fresh cash-flow dialogue delivered both bases and restored the prior formula without a provider call. Track the remaining false partial status separately. [Three-turn results](../../docs/evaluation.md#cash-basis-restoration-across-three-turns).
+
+- [x] T37 Reconcile the issuer-reported measure against the prior user formula from current eligible sources. Replay the false partial answer and protect unsupported, conflicting and compound inputs. [Offline replay](../../docs/evaluation.md#replaying-the-false-partial-response).
+
+- [x] T38 Replay the full frozen dialogue schedule using exact request receipts. Scope provision-specific prompt guidance and report how many turns still require a live response. [49 qualified turns and 14 unresolved turns](../../docs/evaluation.md#frozen-63-turn-exact-receipt-replay).
+
+- [x] T39 Verify selective completion, ledger attribution and stop behavior with archived model fixtures and simulated provider responses. Prepare the frozen 63-turn review without treating replay timing as production latency. [Completion checks](../../docs/evaluation.md#remaining-acceptance-checks).
+
+- [x] T40 Prepare and audit the held-out route-balance extension. Verify unchanged base hashes, production publication identity, and matched schedule loading without model calls. [Extension](../../data/evaluation/supervisor_balance/acceptance_extension/README.md).
+
+- [x] T41 Eliminate duplicate in-turn filing catalog loads. Test freshness, metadata invalidation and output parity on the frozen replay. [Local timing and read counts](../../docs/evaluation.md#local-catalog-overhead-on-frozen-replay).
+
+- [x] T42 Keep historical support separate from current Research deliverables. Recheck the archived plans and comparison controls offline. Verify the scoped generation request against original evidence. [Paired offline replay](../../docs/evaluation.md#offline-follow-up-scope-regression).
+- [x] T43 Review changed Research replies on the selected full dialogue prefixes using the frozen rubric and actual provider usage. The [nine-turn live diagnostic](../../docs/evaluation.md#nine-turn-live-diagnostic) showed a strict-delivery regression. Keep the independent cohort separate.
+- [x] T44 Regress mixed join with matching values on different metrics, units and compound statements. Verify financial receipts, comparative amounts and citation parity against the saved mixed answers. [Offline ownership replay](../../docs/evaluation.md#offline-mixed-ownership-regression).
+- [x] T45 Prepare a provider-free selective replay receipt, verify the paid path's guards with simulated responses, and preserve eligible new query receipts for later replay. [Diagnostic preflight](../../docs/evaluation.md#nine-turn-diagnostic-preflight).
+- [x] T46 Run the controlled RAG-entry and Supervisor-entry ablation, then inspect Data assignment and final join effects against archived evidence. [Results](../../docs/evaluation.md#controlled-rag-entry-and-supervisor-ablation).
+- [x] T47 Add and audit a separate development dataset covering Data, mixed, Research and scope boundaries. [Dataset](../../data/evaluation/supervisor_balance/data_worker_development/README.md).
+- [x] T48 Restore the ordinary Research generation prompt and validate Data ownership against the quoted objective. Verify same-input request parity and scoped mixed behavior offline. [Results](../../docs/evaluation.md#research-prompt-parity).
+- [x] T49 Run the authorized matched 16-turn development comparison and score by expected route with the frozen rubric. [Live results](../../docs/evaluation.md#live-16-turn-data-worker-development-comparison) show lower resource use and lower strict delivery. Keep the candidate out of the default path pending review.
+- [x] T50 Verify before/after runtime and cache isolation, shared budget enforcement, complete-prefix checks, and citation scoring with provider-free fixtures. [Comparison controls](../../docs/evaluation.md#research-prompt-parity).
+- [x] T51 Validate per-need Data delivery, filing identity and comparative output, and rerun all 16 archived turns with fixed model and Research receipts. [Offline results](../../docs/evaluation.md#offline-replay-of-the-data-delivery-contract).
+- [x] T52 Reconcile bounded accounting explanations from admitted evidence and require the inventory totals to match Data. Replay the 16-turn matrix and check branch activation on compatible historical traces. [Paired review](../../docs/evaluation.md#offline-replay-of-verified-accounting-explanations).
+- [x] T53 Verify a publication-bound Data lookup and the same-metric follow-up after a cutoff change. Replay all 16 development turns and refresh the independent preflight against the revised candidate. [Paired review](../../docs/evaluation.md#offline-replay-of-publication-bound-lookups).
+- [x] T54 Verify the complete independent run schedule and budget, prefix, capture and source guards using provider-free fixtures. [Independent safeguards](../../docs/evaluation.md#independent-run-safeguards).
+- [x] T55 Run the authorized independent matrix, review each answer, and verify route-balanced quality and resource gates against both frozen arms. [Independent results](../../docs/evaluation.md#independent-three-arm-evaluation-december-12-2026). The resource gate passed and the quality gate failed.
+- [x] T56 Regress per-need receipt matching for the actual operand metrics and operation, and confirm 16-turn frozen replay parity with provider access disabled.
+- [x] T57 Replay the frozen historical schedule on the contract revision, transfer grades only for verified matching outcomes, and revalidate the independent preflight. [Compatibility report](../../docs/evaluation.md#frozen-replay-after-the-data-contract-revision).
+- [x] T58 Attribute model requests and local latency on the common warm-cache cohort, and audit the first provider receipt gap in each affected prefix. [Resource attribution](../../docs/evaluation.md#resource-attribution-with-a-shared-warm-cache-replay).
+- [x] T59 Bind both promotion tracks to the same candidate and verify the selective completion budget in a provider-free preflight. [Promotion readiness](../../docs/evaluation.md#promotion-readiness-and-remaining-evaluation-cost).
+- [x] T60 Protect current-turn units and operations across Supervisor, optional Data selection, review and Join. Test incompatible alternatives and forged selections.
+- [x] T61 Bind derived comparisons to both evidence tasks. Compute, verify and render cross-issuer margin spreads with correct fiscal scope, direction and source attribution.
+- [x] T62 Replay known failures and controls with providers disabled. Compare output and receipts, and record unresolved cases without changing the independent evaluation.
+- [x] T63 Isolate the contribution of internal planner headings and output formatting. Preserve full answer content, gaps, scope notices and locators in the Supervisor Research path. Compare archived receipts without changing generation requests.
+- [x] T64 Freeze an independent, source-checked confirmation cohort. Review overlap with previously inspected dialogue families, roster, cutoff and reference arithmetic before any paid requests.
+- [x] T65 Verify mixed Supervisor dispatch against retired model proposals. Check source and ranking constraints with negative controls. Keep the original evidence and target answer labels isolated from worker execution.
+- [x] T66 Prevent duplicated numeric tasks in serialized mixed explanation inputs. Confirm disclosure scope, retrieval, prompt sizes, partial delivery and source integrity through the real graph with providers disabled.
+- [x] T67 Bind consolidated metric aliases, excluded output dimensions, same-filing relative periods and conditional issuer rankings.
+- [x] T68 Verify paired annual growth calculations and reject ambiguous/malformed payloads. Diagnose routing in trace.
+- [x] T69 Run offline negative controls and paired delivery checks with original planner receipts. Report the independent validation gap.
+- [x] T70 Validate single-line reranker references and narrowly recover attributable original sentences at Join. Test conflicting amounts, missing causes and ambiguous sources.
+- [x] T71 Replay conversations in order, fill approved receipt gaps, verify actual financial outputs and contrast a shorter writer instruction with retrieval held fixed. Report the historical prefix coverage separately.
+- [x] T72 Separate the final Research writer's deliverables from supporting searches. Preserve request text, constraints, evidence, IDs and strict validation.
+- [x] T73 Check the delivery handoff on all eligible development requests with frozen retrieval, safeguards and matched review. Record remaining validation gaps.
+- [x] T74 Verify a shared answer against every assigned need, including explicit evidence gaps and unchanged history boundaries. Separate first-pass failures from validation replay.
+- [x] T75 Audit and seal a new balanced cohort, check its references against the filings, simulate execution and budget faults, and freeze the candidate and control fingerprints.
+- [x] T76 Run the three live arms on the sealed cross-check cohort. Review masked answers, costs and latency. The candidate missed the quality gate.
+- [x] T77 Attribute development-set model cost and time to matched live calls. Audit shared sections and publish a credential-free arithmetic check with no private traces.
+- [ ] T78 Verify the remaining 38 historical turns after the candidate passes independent acceptance.
+- [x] T79 Bind explicit issuer selections to prior verified reports and validate required annual values in the visible response.
+- [x] T80 Check follow-up Research scope against cited sources and replay frozen candidate pools with no provider calls.
+- [x] T81 Validate changed retrieval and generation with fresh responses after approval. The seven-turn development retest passed 7/7 strict deliveries and 10/10 numeric checks. Research recovered the comparison and narrowed the follow-up. Overall clarity reached 80.0 and still needs to exceed 80. The original independent scores stand.
+- [x] T82 Replay Research delivery on the same responses. In seven development turns, three visible answers changed. Balanced scores were 96.7, 100, 100, 87.8 and 83.3, with 7/7 strict deliveries and 10/10 required numbers. Responses and prefixes were fixed. This is a delivery review only. The independent result and historical coverage remain unchanged.
+- [x] T83 Verify per-need delegation, fiscal anchors and Join integrity against saved proposals and synthetic counterexamples.
+- [x] T84 Measure a new chronological run against both archived controls. All 17 development slots ran in 11 isolated sessions with complete in-session history. The candidate passed 15/17 strict checks and 18/18 numeric checks, with 4 Data, 8 Research, 4 parallel and 1 sequential turn. Balanced scores were 94.7, 98.7, 98.7, 76.0 and 77.3. Both relevance and clarity remain below the independent evaluation threshold.
+- [x] T85 Replay the frozen 17-turn campaign after the scope and Join changes. Three changed retrieval plans require fresh answers. One output recovered a directly cited contrast. Do not rescore the live batch with offline results.
+- [x] T86 Verify handoffs with full prefixes. One prior peer was lost. A separate two-turn retest restored the peer without replacing the earlier score.
+- [x] T87 Measure the same 17 development turns. Strict delivery reached 16/17 with 18/18 numeric checks.
+- [x] T88 Freeze and audit two successive independent panels. Check sources, cutoffs, formulas, linkage and message separation.
+- [x] T89 Reconcile usage and review all slots, including budget stops. Both panels missed acceptance. See the [results](../../docs/evaluation.md#supervisor-regression-and-transfer).
+- [x] T90 Run the frozen candidate on 17 fresh turns. All slots ran, 15 passed strict delivery and 19/19 numeric checks passed. Acceptance failed on clarity and one material direction error. The default remains unchanged.
+- [x] T91 Check shared ranking quotes and per-need ownership with alternate issuers and real saved planning responses. One Data comparison satisfied both need IDs. Its changed explanation request still needs a fresh response.
+- [x] T92 Check the scoped planning reserve against both ceilings, pending holds, request limits and answer settlement. The simulated original batch can still stop before its last turn.
+- [x] T93 Freeze a held-out panel independent of seven earlier suites. Verify all reference spans, arithmetic and session dependencies before scheduling.
+- [x] T94 Replay two-year cash flow changes with verified operands and fail closed if the bridge cannot be rendered. Keep live grades unchanged.
+- [ ] T95 Resolve conditional follow-up scope, reduce duplicated explanations and verify the changes on fresh questions before sign-off.
+- [x] T96 Capture the provider-disabled replay baseline for four existing cohorts.
+- [x] T97 Separate metric definitions, output requirements and bounded arithmetic. Remove cash-specific dispatch and join logic.
+- [x] T98 Verify period, currency, operand order, missing values and source identity across new metric combinations.
+- [x] T99 Compare saved receipts and answers, document offline evidence and limits.
+- [x] T100 Inventory local result consumers, verify retained files and remove obsolete private outputs.
+- [x] T101 Specify model-owned fields and normalize explicit or missing annual assignments.
+- [x] T102 Enforce evidence eligibility, control residual tasks and check contradictory numeric conclusions.
+- [x] T103 Test component contracts, replay frozen proposals and document the evidence boundary.
+- [x] T104 Bind Data and Research to the same catalog-resolved filing constraints, including version conflicts and alias placement.
+- [x] T105 Restrict mixed responses and unsearched refusals. Test preservation of requested explanations and supported qualifications.
+- [x] T106 Replay provider-disabled pilot and historical controls, document limitations and calculate next-run estimates.
+- [x] T107 Freeze the local audit and comparison artifacts.
+- [x] T108 Validate scope, metric, cutoff, citations and unsearched boundaries.
+- [x] T109 Compile Supervisor semantic proposals and trace proposal versus execution.
+- [x] T110 Centralize annual metric capabilities and bounded dispatch.
+- [x] T111 Preserve requested Research content through delivery.
+- [x] T112 Run offline regression, pressure tests and negative controls.
+- [ ] T113 Run real chronological regression and a fresh independent evaluation before promotion.
+- [x] T114 Record the eight-turn control and inventory runtime rules outside the annual metric definitions.
+- [x] T115 Route scoped memory requests through Supervisor and verify terminal states, isolation and bounded recovery.
+- [x] T116 Separate the explanation objective from search expansions and validate preservation of evidence and multi-part requests.
+- [x] T117 Replay the offline controls and counterexamples, report risks and estimate the next live probe if checks pass.
+- [x] T118 Support disjoint task coverage and validate fallback safety.
+- [x] T119 Carry distinct repeated-quote requirements into the shared Writer and bind gaps to requested IDs.
+- [x] T120 Verify driver scope at Join and exercise negative controls.
+- [x] T121 Run frozen pilot replay, pressure tests and offline checks.
+- [ ] T122 Verify the live pilot before broader and cross-provider runs.
+
+- [x] T123 Persist and verify structured business members and read legacy scopes.
+- [x] T124 Project metric and operation evidence from assigned needs without weakening authorization.
+- [x] T125 Derive answer citations and preserve source, issuer and coverage checks.
+- [x] T126 Compare both provider cohorts offline and run contract and regression tests.
+
+- [x] T127 Validate and isolate independent issuer sections after failed citation repair.
+- [x] T128 Check subannual timing claims against the measured series and evidence.
+- [x] T129 Verify mode-specific readiness and bounded dependency failures locally.
+- [x] T130 Publish offline methodology and decision limits with paired trace checks.
+- [x] T131 Verify the local server authorization, request limit and mode using read-only probes.
+- [x] T132 Run the authorized capped diagnostic panel and review answers against the frozen rubric.
+- [x] T133 Verify provider-specific ledger admission and local readiness without changing the request cap.
+- [x] T134 Run paired development regression under separate batch limits and review against previous runs. One GPT follow-up was locked after a provider error and counted as failed.
+- [x] T135 Recover comparable revenue and margin operands and validate arithmetic on both archived cohorts.
+- [x] T136 Verify independent peer and report binding and safe cutoff fallback.
+- [x] T137 Guard against unsupported subannual claims and verify failure handling.
+- [x] T138 Run regression checks, record measured changes and identify outstanding gates.
+- [x] T139 Verify redundant scope handling and bounded presentation snapshot capture on archived and synthetic inputs.
+- [x] T140 Separate independently cited row candidates during formatting and check selection, integrity and abstention.
+- [x] T141 Preserve issuer and optional metric in focused explanations and test isolation of issued scopes and search hints.
+- [x] T142 Require direct support for causal rate claims and measure changes to archived explanations offline.
+- [x] T143 Reproduce and close the admission cancellation gap. Test duplicate handling, shutdown and pre-dispatch errors.
+- [x] T144 Verify overlapping owner-isolated dialogues, idempotency and restored traces on a fresh app using disposable PostgreSQL and record evidence.
+- [x] T145 Prepare and audit a new panel, its prior-suite fingerprints and its numeric inputs. Keep the panel out of development runs.
+- [x] T146 Add fail-closed checks for reviewer coverage and matched comparisons, including failed turns, material errors, numbers and exposure to provider failures.
+- [x] T147 Resolve turn uncertainty after policy cleanup and verify failure, cancellation, deadline and unknown holds against PostgreSQL.
+- [x] T148 Bind ledger identity before the first reservation. Exercise abrupt process exit, replay and operator fencing and document recovery limits.
+- [x] T149 Test confirmation of matching disclosure dates and conflicting or unsupported dates.
+- [x] T150 Exercise authorized ratio spreads and incompatible rankings through the real validator.
+- [x] T151 Project conditional explanation needs onto a verified peer and test source-scoped duplicate rendering.
+- [x] T152 Separate search and delivery inputs and verify scoped writer behavior on unrelated examples.
+- [x] T153 Align the prospective panel denominator with the answerable-turn contract, including inappropriate clarifications.
+- [x] T154 Compare retired dialogues with the prior live answers and record failure modes and operating costs.
+- [x] T155 Persist and revalidate compact peer order references with the existing turn.
+- [x] T156 Test grounding of time references and Data / Research separation across changes in the wording of a dependency.
+- [x] T157 Verify scoped budget and exception parity across snapshots using a denied rerank and a control failure.
+- [x] T158 Check writer instruction parity when history resolves an entity but supplies no quote to a current need.
+- [x] T159 Isolate role-specific planning instructions and preserve the ordinary Research entry.
+- [x] T160 Add bounded scope adjudication, trace ownership and test wrong scopes, incomplete IDs and policy stops.
+- [x] T161 Check retired proposals, cost controls, negative cases and full integration.
+- [x] T162 Match ANN readiness and runtime eligibility in disposable database tests.
+- [x] T163 Verify publication and financial consistency with no writes, including detected tampering in temporary schemas.
+- [x] T164 Test the single repair budget, dependency graph validation and the selected issuer in later turns.
+- [x] T165 Distinguish comparison-only outputs from requested differences. Preserve verified amounts and citations.
+- [x] T166 Scope input disclosure by row and enforce post-render checks for lookup and computed needs.
+- [x] T167 Replay archived proposals, exercise counterexamples and run the integration suite offline.
+- [x] T168 Reproduce per-instance oversubscription and audit cancellation ownership.
+- [x] T169 Share admission and scoped cancellation across local HTTP workers, including safe cleanup.
+- [x] T170 Verify process death, overlapping requests and PostgreSQL conversation ownership. Document the boundary and run offline integration.
+- [x] T171 Test cancellation and interruption against persisted scope, pending questions, idempotent replays and the next turn's context.
+
+- [x] T172 Prepare and audit the prospective balanced panel and its overlap report without exposing it to the serving pipeline.
+- [x] T173 Check delivery reference integrity on synthetic and retired receipts and preserve rubric scores.
+
+- [x] T174 Reproduce and isolate failed scope changes, pending clarification loss and reused failed evidence.
+- [x] T175 Make the terminal trace agree with the saved revision under interleaved requests. Run database and offline suites.
+- [x] T176 Reconcile the two project introductions with the latest development and independent data.
+- [x] T177 Test and bound database round trips for evidence provenance during terminal commit.
+
+- [x] T178 Check standby and dispatch against the same trusted history on first plans and repairs, including source conflicts and cache reuse.
+- [x] T179 Clarify the current request and display instructions. Replay historical proposals and simulated controls separately. Verify full offline regression and document the limits.
+- [x] T180 Check release membership against independent manifests and verify lexical retrieval data. Exercise missing, extra and changed data.
+- [x] T181 Rehearse a clean PostgreSQL restore of public serving tables. Document validation, measured results and excluded state.
+- [x] T182 Expose and verify a stable digest for published vector assignments, including a nonzero substitution control.
+- [x] T183 Reproduce password-only checkpoint setup in a disposable cluster. Keep connection settings out of public state and diagnostics.
+- [x] T184 Implement a read-only conversation recovery check with provenance, stale snapshot and interrupted work controls.
+- [x] T185 Restore synthetic dialogues and verify replay, follow-up, pending clarification, baseline and isolation. Document operator boundaries.
+- [x] T186 Keep pending clarification during failed plain messages, including a proposed clear operation.
+- [x] T187 Isolate retrieval hints in eligible standard writer requests. Preserve issuer-specific scope and equivalent Research entry messages.
+- [x] T188 Identify exact need and citation conflicts on repair. Compare frozen attempts, response validation and token estimates offline.
+- [x] T189 Check the paired writer comparison against frozen eligibility, cost and quality. Restore default request parity, retain diagnostics, verify both modes and run integration tests.
+- [x] T190 Inventory datasets, quarantine known exposures and check prompt and family leakage at dialogue boundaries.
+- [x] T191 Build balanced development dialogues, verify numerical operations and filed source spans, and provide a review sheet.
+- [x] T192 Fix component definitions and the end-to-end policy, reproduce historical diagnostics, test missing data, integrity and leakage, and document the offline entry point.
+- [x] T193 Review all turns, verify and freeze development-only artifacts and estimate one matched baseline offline.
+- [x] T194 Verify bounded financial heading and period binding, reject conflicting tasks and preserve validation reasons for both planning attempts.
+- [x] T195 Report conditional answer quality and non-delivery by expected route while retaining the frozen acceptance rule. Check both historical replay and development receipts.
+- [x] T196 Project verified filing years and comparison order into bounded history. Preserve explicit source links, avoid crossing conversation or topic boundaries and keep comparison columns separate from editions.
+- [x] T197 Exercise old-topic recovery, negative and temporary instructions, failed turns and mismatched sources. Compare frozen-input historical replay with the matched development cohort separately.
+- [x] T198 Share approved historical sources between plan validation, delegation and report selection. Check units, operand order, cutoff and edition conflicts.
+- [x] T199 Preserve confirmed scope across repair, exercise negative cases and compare archived failures with local fact execution.
+- [x] T200 Bound clarification review and edition reuse to committed, source-verified history.
+- [x] T201 Validate retrieval hints and operation scope independently from durable comparison state.
+- [x] T202 Preserve cited findings, test negative cases and compare original and changed stages offline.
+
+- [x] T203 Audit first-turn scope, assignment, dependency and delivery boundaries. Select a minimal integration point and preserve a default control.
+- [x] T204 Bind current and inherited targets and compile declarations into existing worker contracts with an offline graph entry.
+- [x] T205 Verify fail-closed scope, ranking, ties, partial delivery, worker isolation and unaffected defaults offline. Record the limits of the evidence.
+
+- [x] T206 Freeze a planning panel, implement isolated prompt builders and score contract checks and early exits with counterexamples.
+- [x] T207 Compare first failures and request overhead without worker calls, keep all attempted cases and document candidate limits.
+
+- [x] T208 Freeze planning references, transfer cases, repeated inputs and error gates before live execution.
+- [x] T209 Consolidate strict parsing, validate provenance, exclusions and worker handoff with adversarial tests.
+- [x] T210 Record first-attempt and repeated results, audit the actual research objectives and report any release blocker.
+
+- [x] T211 Verify the fixed plans against published Data results and original source references.
+- [x] T212 Add the opt-in strict opening, reuse existing workers and test handoff, early exits and baseline preservation.
+- [x] T213 Report the matched comparison, attribution, cost and limitations without changing defaults.
+
+- [x] T214 Validate shared, two-turn source binding and isolated assignment recovery.
+- [x] T215 Test the optional post-worker decision, unchanged receipts and execution limits with fixed replies.
+- [x] T216 Audit short-dialogue baseline coverage and specify a one-arm comparison without reusing model outputs as new observations.
+
+- [x] T217 Bind verified history once and protect the Research handoff against scope and catalog drift.
+- [x] T218 Test one-field recovery and replay the original failed short turns with negative controls.
+- [x] T219 Verify costs and compare matched recovery probes with fresh follow-up controls.
+- [x] T220 Verify source options on all short prefixes and independently audit the development gates.
+- [x] T221 Replay archived Research drafts, inspect recovered excerpts and exercise adversarial source controls.
+- [x] T222 Generalize bounded conditional explanations to two verified years and replay frozen plans.
+- [x] T223 Compare closed excerpts against one declaration per worker task on fresh conversations.
+- [x] T224 Audit out-of-window dependencies, recheck identical filing references, and test adjacent inline citation boundaries.
+- [x] T225 Derive the dependency edge from the assigned workers, preserve selection safeguards, and verify pure disclosure continuations independently of the frozen score.
+- [x] T226 Verify out-of-window references and current edition changes with unrelated issuers, unavailable documents and invalid references.
+- [x] T227 Repeat the development cohort on fresh histories and compare the frozen gates.
+- [x] T228 Separate terminal limitations from executable tasks. Test ambiguous operations and independently cited period explanations before measuring fresh conversations.
+- [x] T229 Freeze a separate panel of six short conversations, run it once on the unchanged candidate and review admission against the existing policy without opening the sealed set.
+- [x] T230 Distinguish internal metric formulas from reductions and verify both with unrelated issuer fixtures.
+- [x] T231 Preserve independently executable disclosures on invalid financial requests and enforce shared safety checks at Join.
+- [x] T232 Bind registered aliases to literal current mentions, test conflicts and run offline regression.
+- [x] T233 Verify exact multi-sentence source quotations and reject edited, noncontiguous or ambiguous excerpts.
+
+- [x] T234 Normalize rate differences without broadening the financial tool contract.
+- [x] T235 Resolve the exact active issuer for a repeated, verified edition and test conflicting history.
+- [x] T236 Check annual growth clarifications and hide internal titles in single checked disclosures.
+- [x] T237 Compare replayed decisions, answers and source provenance across the exposed trace panels.
+- [x] T238 Exercise explicit forms and exclusions using the shared filing-version parser.
+- [x] T239 Pin an independent offline panel for citation scope, shared sources, adversarial bindings, uncertainty, and repair.
+- [x] T240 Compile atomic claims into existing answer sections for checked single-filing requests only.
+- [x] T241 Verify partial delivery on rejected claims and unchanged behavior for the default path.
+- [x] T242 Verify the offline panel, integration tests and old snapshot, and report limitations.
+- [x] T243 Exercise the final mixed response when a qualitative claim is lost or declared incomplete.
+- [x] T244 Preserve explicit gaps through the coverage decision and render notes by reason.
+- [x] T245 Check staged fallback, ordinary generation, unchanged baseline replay and the paired fixture boundary.
+
+- [x] T246 Route both worker paths back to one Supervisor with optional bounded feedback and commit once.
+- [x] T247 Verify equivalence and failure paths offline before measuring the frozen mixed development panel.
+- [x] T248 Report paired answers, five dimensions, strict passes, cost and latency without touching acceptance data.
+
+- [x] T249 Select bounded direct synthesis in the launcher and verify provider, budget and opt-out behavior.
+- [x] T250 Verify the browser workflow against stored events, including early exits and rejected drafts.
+- [x] T251 Publish paired metrics and bilingual setup instructions, retaining private receipts locally.

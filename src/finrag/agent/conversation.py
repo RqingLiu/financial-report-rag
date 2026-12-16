@@ -51,11 +51,13 @@ from finrag.agent.segment_attribution import attribution_question, follow_attrib
 from finrag.agent.segment_followup import YOY_MARGIN, prior_operating_margin
 from finrag.agent.state import (
     BaselineRegistry,
+    ComparisonSources,
     Conversation,
     ConversationTurn,
     PendingClarification,
     PresentationSnapshot,
     ResolvedIntent,
+    SavedComparison,
     TurnInput,
     TurnResult,
     apply_comparison_patch,
@@ -114,9 +116,14 @@ class PreparedTurn:
     history_decision: HistoryDecision | None = None
     cutoff: CutoffDecision | None = None
     recent_turns: tuple[ConversationTurn, ...] = ()
+    peer_turn_id: str | None = None
+    saved_comparison: SavedComparison | None = None
+    archived_refs: tuple[ConversationTurn, ...] = ()
     baseline_registry: BaselineRegistry | None = None
     explanation_only: bool = False
     supervisor_resolution: ConversationPlan | None = None
+    comparison_sources: ComparisonSources | None = None
+    reuse_checked: bool = False
 
 
 def prepare_research_turn(
@@ -124,7 +131,7 @@ def prepare_research_turn(
     layered_baselines=False,
 ):
     """Opt-in preparation for callers injecting the existing research executor."""
-    history = list(history)
+    history = [item.context_view() for item in history if item.eligible_for_context]
     context = build_planning_context(conversation, turn, history, eligible_results=eligible_results)
     scope = turn.input.scope_patch.apply(conversation.scope)
     raw = turn.input.raw_message
@@ -132,8 +139,7 @@ def prepare_research_turn(
     previous = next((
         old for old in history
         if old.conversation_id == conversation.id and old.sequence == turn.sequence - 1
-        and old.status == "completed" and old.result and not old.result.error_code
-        and old.result.disclosure_as_of
+        and old.can_update_context and old.result and old.result.disclosure_as_of
     ), None)
     cutoff = resolve_cutoff(
         raw, scope.as_of or conversation.default_as_of, locked=context.cutoff_locked,
@@ -214,6 +220,8 @@ def prepare_research_turn(
         cash_flow_basis=cash_flow,
         cutoff=cutoff,
         recent_turns=tuple(history),
+        peer_turn_id=conversation.peer_turn_id if not (patch.clear or patch.set.model_fields_set) else None,
+        saved_comparison=None if turn.input.comparison_patch else conversation.comparison_baseline,
         baseline_registry=registry,
     )
 
@@ -388,6 +396,8 @@ class ConversationCoordinator:
                 "scope_patch": message.scope_patch.model_dump(mode="json"),
             },
             on_event,
+            # The server admits one execution per turn. This ID survives loss of the trace file.
+            run_id=turn.id,
         )
         mode = "live_conversation" if self.live else "offline_contract_fixture"
         trace.data["observation_mode"] = mode
@@ -402,6 +412,7 @@ class ConversationCoordinator:
             **kwargs,
         )
         ctx = ConversationContext(c, turn, trace, control, self.prepare, self.execute)
+        result = None
         with bind_control(control), tracing_context(enabled=False):
             try:
                 with self.repository.checkpointer() as saver:
@@ -429,17 +440,17 @@ class ConversationCoordinator:
                 result = TurnResult(
                     outcome=str(error_outcome(exc)),
                     error_code=getattr(exc, "code", type(exc).__name__),
-                    billing_unknown=bool(control.held),
+                    billing_unknown=bool(ctx.result and ctx.result.billing_unknown),
                 )
             finally:
                 from finrag.agent.runner import release_unused
 
-                cleanup = release_unused(trace, control, {"outcome": result.outcome})
-                if trace.data.get("cleanup_error"):
+                cleanup = release_unused(trace, control, {"outcome": result.outcome if result else "interrupted"})
+                if result is not None and trace.data.get("cleanup_error"):
                     result = TurnResult(
                         outcome=cleanup["outcome"],
                         error_code=trace.data["cleanup_error"]["code"],
-                        billing_unknown=bool(control.held),
+                        billing_unknown=True,
                     )
         if ctx.prepared:
             if ctx.prepared.planning_context is None:
@@ -473,16 +484,17 @@ class ConversationCoordinator:
                     ]
                 )
             )
+        # Only the final ledger state can distinguish unused answer capacity from
+        # an unsettled provider request. Preserve explicit upstream uncertainty.
+        result.billing_unknown = result.billing_unknown or bool(control.held)
         result.usage = control.snapshot()
         result.observation_mode = mode
         result.duration_seconds = max(0, control.clock() - control.started)
         # Exactly one terminal application commit. DB failure leaves an active receipt.
         with trace.stage("conversation_commit", {"turn_id": turn.id}) as stage:
-            completed = self.repository.complete(c.id, owner_id, turn.id, token, result)
+            completed, saved = self.repository.complete_with_state(c.id, owner_id, turn.id, token, result)
             stage["outputs"] = {
-                "state_after": self.repository.get(c.id, owner_id).model_dump(
-                    mode="json", exclude={"owner_id"}
-                ),
+                "state_after": saved.model_dump(mode="json", exclude={"owner_id"}),
                 "status": completed.status,
                 "revision": completed.sequence,
             }
@@ -521,7 +533,8 @@ class ExistingTurnExecutor:
         from finrag.answering.segment_margin import verified_segment_margin
 
         prior, ctx, request = prepared.presentation_prior, prepared.planning_context, prepared.request
-        if ctx is None or prior is None or prior.id != ctx.latest_focus_turn_id:
+        snapshot = prior.result.presentation if prior and prior.result else None
+        if ctx is None or snapshot is None or prior.id != ctx.latest_focus_turn_id:
             return None
         lookup = requested_consolidated_line(request.question)
         if not lookup and (not self.config.segment_routing or not YOY_MARGIN.fullmatch(request.question.strip())):
@@ -542,14 +555,15 @@ class ExistingTurnExecutor:
                         metric=metric, business_scope=ctx.latest_focus.business_scope,
                         history_source_turn_ids=[prior.id],
                     )
-                else:
-                    if not (binding := prior_operating_margin(request, ctx, catalog)):
+                evidence = rehydrate(snapshot, request, self.store) or {}
+                evidence = {key: e for key, e in evidence.items() if e["document_id"] in ctx.prior_report_ids}
+                if not lookup:
+                    if not (binding := prior_operating_margin(
+                        request, ctx, catalog, snapshot.statements, evidence=evidence,
+                    )):
                         stage["outputs"] = {"decision": "scope_not_bound"}
                         return None
                     name, intent = binding
-                snapshot = prior.result.presentation
-                evidence = rehydrate(snapshot, request, self.store) or {}
-                evidence = {key: e for key, e in evidence.items() if e["document_id"] in ctx.prior_report_ids}
                 resolution = {"intent": intent.model_dump(mode="json"), "retained_result_ids": []}
                 if lookup:
                     match = lookup_consolidated_line(
@@ -563,6 +577,9 @@ class ExistingTurnExecutor:
                         "conversation_resolution": resolution,
                         "runtime_evidence": [{**e, "citation": key} for key, e in evidence.items()],
                     }, self.store.block_payloads)
+                    if answer:
+                        intent = intent.model_copy(update={"business_scope": name, "business_members": []})
+                        resolution = {"intent": intent.model_dump(mode="json"), "retained_result_ids": []}
             except Error:
                 stage["outputs"] = {"decision": "source_metadata_unavailable"}
                 return None
@@ -756,10 +773,17 @@ class ExistingTurnExecutor:
             return result
 
     def __call__(self, prepared, turn, trace, control):
-        from finrag.agent.runner import finish
-
         if prepared.plan is None and prepared.planning_context is None:
             raise ValueError("trusted_prepared_plan_required")
+        self.record_inputs(prepared, trace)
+        if (
+            not prepared.explanation_only and not prepared.reuse_checked
+            and (result := self.try_reuse(prepared, turn, trace, control))
+        ):
+            return result
+        return self._execute_graph(prepared, turn, trace, control)
+
+    def record_inputs(self, prepared, trace):
         trace.data["inputs"].update(
             original_question=prepared.request.question,
             reading_context=prepared.request.reading_context,
@@ -769,8 +793,10 @@ class ExistingTurnExecutor:
         trace.data["config"] = self.config.model_dump(mode="json")
         if self.history_recovery:
             trace.data["conversation_memory_policy"] = self.history_recovery.mode
-        if prepared.explanation_only:
-            return self._execute_graph(prepared, turn, trace, control)
+
+    def try_reuse(self, prepared, turn, trace, control):
+        from finrag.agent.runner import finish
+
         cutoff = prepared.cutoff
         if self.baseline_selection and not (cutoff and cutoff.needs_clarification):
             request = prepared.request.model_copy(update={"as_of": cutoff.effective}) if cutoff else prepared.request
@@ -797,7 +823,7 @@ class ExistingTurnExecutor:
                 finish(trace, control, {"outcome": result.outcome}, [])
                 return result
         if cutoff and (cutoff.needs_clarification or cutoff.effective != cutoff.original):
-            return self._execute_graph(prepared, turn, trace, control)
+            return None
         if (
             self.config.presentation_reuse and self.config.group_scope_planning
             and prepared.comparison_reuse
@@ -812,7 +838,7 @@ class ExistingTurnExecutor:
                 prepared.request, prepared.planning_context
             ))
         ):
-            return self._execute_graph(prepared, turn, trace, control)
+            return None
         if self.config.presentation_reuse and prepared.table_request is not None:
             result = transform(
                 prepared, prepared.presentation_prior, prepared.table_request,
@@ -935,7 +961,7 @@ class ExistingTurnExecutor:
             finish(trace, control, {"outcome": result.outcome}, [])
             return result
 
-        return self._execute_graph(prepared, turn, trace, control)
+        return None
 
     def _execute_graph(self, prepared, turn, trace, control):
         from finrag.agent.runner import execute, finish
@@ -956,6 +982,7 @@ class ExistingTurnExecutor:
             conversation_baselines=self.baseline_selection,
             explanation_only=prepared.explanation_only,
             supervisor_resolution=prepared.supervisor_resolution,
+            comparison_sources=prepared.comparison_sources,
             finalize=False,
         )
         finish(trace, control, final, transitions)

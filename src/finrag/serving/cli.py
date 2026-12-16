@@ -17,11 +17,17 @@ from finrag.serving.runtime import load_config, query, resources, safe_failure
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--config", type=Path, default=ROOT / "configs/serving.json")
+    p.add_argument("--config", type=Path)
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("init")
+    a = sub.add_parser("verify-publication", help="read-only release audit of all published filings")
+    a.add_argument("--archive", type=Path, default=ROOT / "data/raw")
+    a.add_argument("--expected-vector-sha256", help="compare against the vector digest from a trusted release")
+    a.add_argument("--manifest", type=Path, action="append", help="trusted release JSONL, repeat for each input")
+    a.add_argument("--financial", action="store_true", help="compare financial rows with local SEC HTML")
     a = sub.add_parser("conversation-db", help="explicit conversation schema setup/inspection")
-    a.add_argument("--action", choices=["plan", "setup", "inspect"], default="plan")
+    a.add_argument("--action", choices=["plan", "setup", "inspect", "verify"], default="plan")
+    a.add_argument("--expected-state-sha256", help="trusted conversation snapshot digest for verify")
     a.add_argument("--live", action="store_true", help="select the separate live namespace")
     a = sub.add_parser("download", help="fetch pinned SEC source manifests/HTML")
     a.add_argument("--refresh-manifest", action="store_true")
@@ -51,23 +57,34 @@ def main():
     a = sub.add_parser("serve")
     a.add_argument("--port", type=int, default=8000)
     modes = a.add_mutually_exclusive_group()
+    modes.add_argument("--single", action="store_true", help="standalone Research explorer")
     modes.add_argument(
         "--conversation-mock",
         action="store_true",
         help="offline-only conversation UI; paid query endpoints disabled",
     )
     modes.add_argument(
-        "--conversation-live", action="store_true", help="enable paid localhost conversation turns"
+        "--conversation-live", action="store_true", help="use the live conversation UI (default, paid on submit)"
     )
     a.add_argument(
         "--conversation-memory", choices=("window", "summary"),
         help="attach an experimental memory policy to live conversation turns",
     )
-    a.add_argument("--financial-workflow", choices=("tools", "supervisor"),
-                   help="enable an opt-in financial workflow for live conversations")
+    a.add_argument("--financial-workflow", choices=("tools", "supervisor", "legacy", "research"),
+                   help="live workflow (default: supervisor with direct synthesis)")
     args = p.parse_args()
-    if args.command == "serve" and (args.conversation_memory or args.financial_workflow) and not args.conversation_live:
-        p.error("conversation memory and financial workflows require --conversation-live")
+    if args.command == "conversation-db" and args.expected_state_sha256 is not None and args.action != "verify":
+        p.error("--expected-state-sha256 requires --action verify")
+    direct = False
+    if args.command == "serve":
+        args.conversation_live = not (args.single or args.conversation_mock)
+        if not args.conversation_live and (args.conversation_memory or args.financial_workflow):
+            p.error("conversation memory and financial workflows require live conversations")
+        direct = args.conversation_live and args.financial_workflow in (None, "supervisor")
+        if direct:
+            if args.conversation_memory == "summary":
+                p.error("summary memory requires --financial-workflow legacy or research")
+            args.config = args.config or ROOT / "configs/conversation-memory-evaluation.json"
     try:
         if args.command == "conversation-db":
             from finrag.serving.conversation_api import LIVE_SCHEMA
@@ -78,12 +95,17 @@ def main():
                 LIVE_SCHEMA if args.live else "finrag_conversations",
             )
             try:
-                result = (
-                    repo.inspect()
-                    if args.action == "inspect"
-                    else repo.setup(dry_run=args.action == "plan")
-                )
+                if args.action == "verify":
+                    from finrag.serving.conversation_audit import verify_conversations
+
+                    result = verify_conversations(repo, args.expected_state_sha256)
+                elif args.action == "inspect":
+                    result = repo.inspect()
+                else:
+                    result = repo.setup(dry_run=args.action == "plan")
                 print(json.dumps(result, indent=2))
+                if args.action == "verify" and not result["ok"]:
+                    raise SystemExit(1)
             finally:
                 repo.close()
             return
@@ -92,7 +114,10 @@ def main():
             import uvicorn
 
             from finrag.serving.api import create_app
+            from finrag.serving.resources import browser_config
 
+            if not args.conversation_mock:
+                cfg = browser_config(cfg, direct=direct)
             factory = None
             if args.conversation_mock or args.conversation_live:
                 from finrag.serving.conversation_api import live_factory, offline_factory
@@ -100,14 +125,18 @@ def main():
                 dsn = settings().database_url.get_secret_value()
                 factory = (
                     live_factory(dsn, ROOT / "logs/conversations/live", cfg,
-                                 memory_policy=args.conversation_memory,
-                                 financial_workflow=args.financial_workflow)
+                                 memory_policy="window" if direct else args.conversation_memory,
+                                 financial_workflow=("supervisor" if direct else
+                                                     {"legacy": "supervisor", "tools": "tools"}.get(args.financial_workflow)),
+                                 short_policy="bounded" if direct else None,
+                                 synthesis="direct" if direct else "legacy")
                     if args.conversation_live
                     else offline_factory(dsn, ROOT / "logs/conversations")
                 )
             uvicorn.run(
                 create_app(
-                    cfg, conversation_factory=factory, conversation_live=args.conversation_live
+                    cfg, conversation_factory=factory, conversation_live=args.conversation_live,
+                    admission_root=ROOT / "data/cache/baseline" / ("mock-slots" if args.conversation_mock else "http-slots"),
                 ),
                 host="127.0.0.1",
                 port=args.port,
@@ -140,21 +169,27 @@ def main():
             acquire(ROOT, settings().sec_user_agent, refresh_manifest=args.refresh_manifest)
             return
         with resources(cfg, models=args.command == "ingest") as (store, _llm, embedder, _ce):
+            if args.command == "verify-publication":
+                from finrag.serving.publication_audit import verify_publication
+
+                report = verify_publication(
+                    store, args.archive, financial=args.financial, manifests=args.manifest,
+                    expected_vector_sha256=args.expected_vector_sha256,
+                )
+                print(json.dumps(report))
+                if not report["ok"]:
+                    raise SystemExit(1)
+                return
             if args.command == "financial-backfill":
                 from finrag.financial.store import publish_facts
+                from finrag.serving.publication_audit import archive_bytes
 
                 published = []
                 with store.connection.transaction():
                     catalog = store.catalog()
                     for ident in args.document_id or sorted(catalog.by_id):
                         filing = catalog.by_id[ident]
-                        path = (args.archive / f"{filing.id}.html").resolve()
-                        if not path.is_relative_to(args.archive.resolve()):
-                            raise ValueError("financial_archive_path")
-                        with path.open("rb") as source:
-                            raw = source.read(cfg.max_raw_bytes + 1)
-                        if len(raw) > cfg.max_raw_bytes:
-                            raise ValueError("financial_archive_limit")
+                        raw = archive_bytes(args.archive, filing, cfg.max_raw_bytes)
                         count = publish_facts(store, filing, raw, catalog)
                         published.append({"document_id": filing.id, "financial_facts": count})
                 for item in published:

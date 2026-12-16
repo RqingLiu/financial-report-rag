@@ -10,20 +10,41 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from psycopg import Error
 from psycopg.errors import ConnectionTimeout, QueryCanceled
+from pydantic import ValidationError
 
-from finrag.agent.conversation_history import HistoryRecovery
+from finrag.agent.conversation_cutoff import confirms_existing_date, resolve_cutoff
 from finrag.agent.conversation_layers import bound_recent_context, later_correction
 from finrag.agent.conversation_planning import (
     ConversationPlan,
+    PeerReference,
+    PriorUserTurn,
+    clarification_plan,
     early_conversation_decision,
     plan_conversation_request,
+    preserves_retry_scope,
+    prune_history_delivery,
     validate_conversation_plan,
 )
-from finrag.agent.planner import Catalog, Contract, PlanRejected
+from finrag.agent.planner import Catalog, Contract, PlanCacheMiss, PlanRejected, Request
 from finrag.agent.policy import PolicyStop, RunControl, bind_control
-from finrag.agent.scope import FACT_YEAR, alias_spans, explicit_fiscal_years
+from finrag.agent.scope import (
+    FACT_YEAR,
+    alias_spans,
+    explicit_fiscal_years,
+    literal_versions,
+    normalized_forms,
+)
 from finrag.agent.scope_gate import standalone_scope_reply
-from finrag.agent.state import ConversationTurn, Outcome, ResolvedIntent, TurnResult
+from finrag.agent.state import (
+    ComparisonBasis,
+    ComparisonSources,
+    ConversationTurn,
+    Outcome,
+    PeerOrder,
+    RankedIssuer,
+    ResolvedIntent,
+    TurnResult,
+)
 from finrag.answering.inventory_days import (
     InventoryDaysCall,
     bind_inventory_days,
@@ -32,32 +53,62 @@ from finrag.answering.inventory_days import (
 from finrag.core.config import ROOT
 from finrag.core.tracing import Trace
 from finrag.financial.data_agent import select_tool
+from finrag.financial.delivery import (
+    SAME_FILING,
+    FilingPin,
+    FinancialDelivery,
+    check_displayed_results,
+    filing_scope,
+    matches_filing,
+    quoted_metrics,
+    receipt_display,
+    requested_reduction,
+    scoped_receipt,
+    verified_history_sources,
+)
 from finrag.financial.explanation import (
     CITATION,
     ExplanationHandoff,
     bind_explanation_amounts,
     delivered_amounts,
+    period_explanation,
     prepare_explanation,
     prepare_independent_disclosure,
+    ranked_explanation,
     review_explanation,
 )
+from finrag.financial.followup import bind_followup, saved_column_delta
 from finrag.financial.inventory_turnover import run_inventory_days, unavailable
+from finrag.financial.publication_lookup import bind_publication_lookup, unavailable_annual_lookup
+from finrag.financial.research_scope import bind_research_scope
 from finrag.financial.store import read_facts
 from finrag.financial.supervisor_skill import (
-    DataProposal,
+    AssignmentRepair,
     Delegation,
     SupervisorSkill,
     WorkerTask,
+    anchored_growth,
+    company_projection,
+    consolidated_scope,
+    inherited_growth_proposal,
+    project_annual_operation,
+    project_numeric_needs,
     review_coverage,
+    review_scope,
     validate_delegation,
 )
+from finrag.financial.synthesis import Delivery, Feedback, prepare_delivery
 from finrag.financial.tools import (
+    ALIASES,
+    Formula,
     Receipt,
     Target,
     ToolCall,
     comparison_read,
+    compile_calculation,
     display_unit,
     execute_tool,
+    render_cash_flow_bridge,
     render_receipt,
     valid_receipt,
 )
@@ -67,16 +118,6 @@ from finrag.providers.traced import TracedModel
 if TYPE_CHECKING:
     from finrag.agent.conversation import PreparedTurn
 
-ALIASES = {
-    "revenue": r"(?:营收|总收入|净收入|收入|(?:net )?revenue)",
-    "gross_profit": r"(?:毛利润?|gross profit)",
-    "net_income": r"(?:净利润|净收益|net income)",
-    "operating_cash_flow": r"(?:经营现金流|operating cash flow)",
-    "cash_ppe": r"(?:现金购建固定资产支出|cash ppe purchases)",
-    "inventory": r"(?:期末库存|期末存货|ending inventory)",
-    "gross_margin": r"(?:毛利率|gross margin)",
-    "fcf": r"(?:自由现金流(?:代理值)?|free cash flow(?: proxy)?)",
-}
 SCOPE = r"(?:公司)?(?:合并(?:口径)?|consolidated)"
 ASK = r"(?:是多少|多少|呢|分别是多少|各是多少|分别多少)?"
 MIXED = re.compile(r"[，,；;。]|\band\b|并且|以及", re.IGNORECASE)
@@ -115,6 +156,17 @@ class Dispatch:
     history: tuple[str, ...] = ()
     report_ids: tuple[str, ...] = ()
     usd_billions: bool = False
+    deliveries: tuple[FinancialDelivery, ...] = ()
+    strict_filing: bool = False
+    unavailable_year: int | None = None
+
+    @property
+    def ordered_operands(self):
+        return any(d.ordered_operands for d in self.deliveries)
+
+    @property
+    def reduction(self):
+        return requested_reduction(self.deliveries) or self.task.reduction
 
 
 def prior_metric(prepared, tickers, read_older, turn):
@@ -178,7 +230,7 @@ def unit_followup(prepared, turn):
         not result or result.outcome != Outcome.ANSWERED or result.prompt_id != "decimal-v1"
         or result.disclosure_as_of != cutoff or not result.report_document_ids
         or not intent or intent.business_scope != "consolidated" or intent.formula
-        or intent.metric not in ALIASES.keys() - {"gross_margin", "fcf"}
+        or intent.metric not in ALIASES.keys() - Formula.keys()
         or len(intent.tickers) != 1 or len(intent.fact_years) != 1
     ):
         return None
@@ -277,7 +329,7 @@ def choose_dispatch(prepared, turn, catalog, read_older=None, *, natural=False):
         years.add(next(iter(years)) - 1)
     if selected_operation in {"yoy", "difference"} and len(years) != 2:
         return None
-    if selected_operation in {"yoy", "difference"} and metric in {"gross_margin", "fcf"}:
+    if selected_operation in {"yoy", "difference"} and metric in Formula:
         return None
     if selected_operation == "difference":
         ordered_years = [int(m[1] or m[2]) for m in FACT_YEAR.finditer(numeric_text)]
@@ -310,7 +362,10 @@ def choose_dispatch(prepared, turn, catalog, read_older=None, *, natural=False):
 
 
 class SupervisorPlan(Contract):
-    source: Literal["explicit", "resolved_annual_scope", "supervisor_model", "research"]
+    source: Literal[
+        "explicit", "resolved_annual_scope", "verified_followup", "supervisor_model",
+        "research_cache", "research_recovery", "research",
+    ]
     as_of: date
     financial: ToolCall | None = None
     inventory: InventoryDaysCall | None = None
@@ -319,6 +374,9 @@ class SupervisorPlan(Contract):
     history_source_turn_ids: tuple[str, ...] = ()
     report_document_ids: tuple[str, ...] = ()
     usd_billions: bool = False
+    deliveries: tuple[FinancialDelivery, ...] = ()
+    strict_filing: bool = False
+    unavailable_year: int | None = None
 
     @classmethod
     def from_dispatch(cls, dispatch, source, cutoff):
@@ -327,7 +385,8 @@ class SupervisorPlan(Contract):
         return cls(
             source=source, as_of=cutoff, financial=dispatch.task, explanation=dispatch.research, reason=dispatch.reason,
             history_source_turn_ids=dispatch.history, report_document_ids=dispatch.report_ids,
-            usd_billions=dispatch.usd_billions,
+            usd_billions=dispatch.usd_billions, deliveries=dispatch.deliveries, strict_filing=dispatch.strict_filing,
+            unavailable_year=dispatch.unavailable_year,
         )
 
     def assignment(self):
@@ -335,12 +394,13 @@ class SupervisorPlan(Contract):
             return None
         return Dispatch(
             self.financial, self.explanation, self.reason, self.history_source_turn_ids, self.report_document_ids,
-            self.usd_billions,
+            self.usd_billions, self.deliveries, self.strict_filing, self.unavailable_year,
         )
 
 
 class State(TypedDict, total=False):
     plan: SupervisorPlan
+    comparison_sources: ComparisonSources
     supervisor_resolution: ConversationPlan
     delegation: Delegation
     route: Literal["data", "research", "data_then_research"]
@@ -354,9 +414,15 @@ class State(TypedDict, total=False):
     selected_dispatch: Dispatch
     inventory_result: TurnResult
     research: TurnResult
+    research_nodes: int
     research_proof: "ResearchProof"
     explanation: ExplanationHandoff | None
     research_fallback: bool
+    peer_request: Request | None
+    peer_status: str | None
+    delivery_history: tuple[str, ...]
+    delivery: Delivery
+    feedback: Feedback | None
     result: TurnResult
 
 
@@ -382,66 +448,424 @@ def use_supervisor_model(work, dispatch, inventory):
     question = prepared.request.question
     return bool(
         getattr(executor.legacy, "model", None) is not None
-        and context and not inventory and (not dispatch or dispatch.research)
+        and context and not inventory and not dispatch
         and not prepared.plan and not prepared.presentation_prior
         and not prepared.period_lookup and not prepared.customer_disclosure and not prepared.cash_flow_basis
         and not prepared.table_request and not prepared.comparison_reuse and not work.turn.input.comparison_patch
         and not (prepared.cutoff and prepared.cutoff.needs_clarification)
         and not context.pending_clarification and context.comparison_status == "inactive"
-        and not HistoryRecovery.applies(question) and not standalone_scope_reply(question)
+        and not standalone_scope_reply(question)
     )
 
 
-def fill_verified_assignment(resolved, request, known, catalog, config):
-    """Use a source-bound tool when the model omitted it and the task quotes agree."""
-    if not known or getattr(resolved, "data", None) is not None or resolved.research.action != "retrieve":
+def cached_research_plan(work, request, context):
+    config = work.executor.legacy.config
+    try:
+        plan, event = plan_conversation_request(
+            request, context, work.catalog, config.pipeline, None, ROOT / "data/cache/plans",
+            focus=config.conversation_focus, group_scope=config.group_scope_planning, cache_only=True,
+        )
+    except (PlanCacheMiss, KeyError, ValueError):
         return None
-    numerical_quote = request.question
-    if known.research:
-        numerical_quote, found, _ = request.question.rpartition(known.research)
-        if not found:
-            return None
-    data_needs = [need.id for need in resolved.research.needs if need.source_quote in numerical_quote]
-    claimed = set(data_needs)
-    if not 1 <= len(claimed) <= 6 or any(
-        need.id not in claimed and (not known.research or need.source_quote not in known.research)
-        for need in resolved.research.needs
+    # These handoffs require the evidence or session work owned by the existing executor.
+    if event.get("comparison_definition") or event.get("source") == "segment_margin_followup":
+        return None
+    # An old Research plan cannot express which edition the user chose.
+    if any(sum(f.filed_at <= str(request.as_of) for f in work.catalog.by_company_year.get((c.ticker, y), ())) > 1
+           for c in plan.research.companies for y in c.report_years):
+        return None
+    return plan if event.get("cached") else None
+
+
+def research_only_scope(request, plan):
+    if plan.research.action != "retrieve":
+        return False
+    text = " ".join((request.question, plan.intent.question, plan.intent.metric or "",
+                     *(need.description for need in plan.research.needs)))
+    return not any(re.search(alias, text, re.IGNORECASE) for alias in ALIASES.values()) and not (
+        {part for part in re.split(r"[^a-z_]+", text.casefold()) if part} & (ALIASES.keys() | {"inventory_days"})
+    ) and not inventory_days_requested(text)
+
+
+def continue_with_history(work, request, context, model, lookup, initial, ask):
+    """At most one verified memory read and one continuation of the same plan."""
+    recovery = getattr(work.executor.legacy, "history_recovery", None)
+    audit = {"requested": lookup.model_dump(mode="json"), "continued": False}
+
+    def stop(reason):
+        audit["reason"] = reason
+        questions = initial.research.clarification_questions if initial.research.action == "clarify" else []
+        return clarification_plan(request, questions or ["请确认要沿用的历史口径。"], reason), {}
+
+    if (initial.research.action != "clarify" or initial.data or initial.retained_result_ids
+            or context.required_history_turn_id or recovery is None):
+        result, event = stop("invalid_or_unavailable_history_request")
+    else:
+        try:
+            context, decision = recovery.recover(request, context, work.catalog, model, work.trace, lookup)
+        except Error as exc:
+            # Never retry a historical request as an unscoped current-turn question.
+            audit["dependency_error"] = type(exc).__name__
+            result, _ = stop("history_read_unavailable")
+            return result, {"history_resolution": audit}, context
+        audit.update(decision.model_dump(mode="json", exclude={"excerpt"}))
+        if not decision.anchor_id:
+            result, event = stop(decision.reason)
+        else:
+            work.prepared = replace(work.prepared, planning_context=context, history_decision=decision)
+            audit["continued"] = True
+            try:
+                result, event = ask(context)
+            except PlanRejected:
+                result, event = stop("unverified_history_continuation")
+            if getattr(getattr(result, "execution", None), "history", None):
+                result, event = stop("repeated_history_request")
+    return result, {**event, "history_resolution": audit}, context
+
+
+def cutoff_matches(quote, request, cutoff, context, intent):
+    """A repeated historical date may confirm, but never set, a disclosure boundary."""
+    if not quote:
+        return True
+    if not cutoff or cutoff.needs_clarification or cutoff.effective != request.as_of:
+        return False
+    if cutoff.reason != "conversation_default":
+        return quote in request.question
+    if confirms_existing_date(request.question, quote, request.as_of):
+        return True
+    # A same-day reference is valid only when the immediately preceding
+    # committed scope explicitly established this exact date.
+    if (quote in request.question and re.match(r"^(?:当日|当天|on (?:that|the same) day\b)", quote, re.IGNORECASE)
+            and context.recent_users and (anchor := context.recent_users[-1]).verified_filings
+            and anchor.turn_id in intent.history_source_turn_ids):
+        previous = resolve_cutoff(anchor.question, request.as_of)
+        if previous.reason == "explicit_date" and previous.effective == request.as_of:
+            return True
+        if any(confirms_existing_date(anchor.question, clause.strip(), request.as_of)
+               for clause in re.split(r"[，,；;。！？?\n]", anchor.question)):
+            return True
+    quoted = resolve_cutoff(quote, request.as_of)
+    if quoted.reason != "explicit_date" or quoted.effective != request.as_of:
+        return False
+    for turn in context.recent_users:
+        if turn.turn_id in intent.history_source_turn_ids and quote in turn.question:
+            prior = resolve_cutoff(turn.question, request.as_of)
+            if prior.reason == "explicit_date" and prior.effective == request.as_of:
+                return True
+    return False
+
+
+def verified_order(receipt):
+    """Call only after a verified issuer comparison has been committed for delivery."""
+    if receipt.missing or receipt.error_code:
+        return None
+    facts = [f for row in receipt.values for f in row.operands]
+    if len(facts) != 2:
+        return None
+    high, low = sorted(facts, key=lambda f: f.value, reverse=True)
+    if (high.value == low.value or high.metric != low.metric or high.currency != low.currency
+            or high.ticker == low.ticker or any(not re.fullmatch("[a-f0-9]{64}", f.document_hash) for f in facts)):
+        return None
+
+    def pin(f):
+        return RankedIssuer(ticker=f.ticker, year=f.fact_fy, document_id=f.document_id, document_hash=f.document_hash)
+
+    return PeerOrder(metric=high.metric, higher=pin(high), lower=pin(low))
+
+
+def with_verified_order(work, request, context):
+    """Reuse an order only for the same committed focus and unchanged source snapshot."""
+    if not context or not context.latest_focus or not context.recent_users or context.pending_clarification:
+        return context
+    anchor = context.recent_users[-1]
+    if (anchor.turn_id != context.latest_focus_turn_id or context.comparison_status != "inactive"
+            or work.turn.input.interaction == "topic_switch"):
+        return context
+    prior = next((t for t in work.prepared.recent_turns if t.id == anchor.turn_id
+                  and t.conversation_id == work.turn.conversation_id and t.sequence == work.turn.sequence - 1
+                  and t.status == "completed" and t.input.raw_message == anchor.question), None)
+    result = prior.result if prior else None
+    if (not result or result.error_code or result.outcome != Outcome.ANSWERED
+            or result.disclosure_as_of != request.as_of
+            or result.resolved_intent != context.latest_focus):
+        return context
+    # The year of a comparative column is not necessarily the year of its filing.
+    # Attach only identifiers recoverable from the current authorized catalog.
+    docs = [work.catalog.by_id.get(key) for key in result.report_document_ids]
+    if not 0 < len(docs) <= 8 or any(
+        not d or d.filed_at > request.as_of.isoformat() or d.ticker not in context.latest_focus.tickers
+        for d in docs
     ):
+        return context
+    if not verified_history_sources(result, work.catalog, request.as_of):
+        return context
+    filings = sorted({(d.ticker, d.fiscal_year) for d in docs})
+    if result.route != "financial_tools" or not result.peer_order:
+        updated = anchor.model_copy(update={"verified_filings": filings})
+        return context.model_copy(update={"recent_users": [*context.recent_users[:-1], updated]})
+    order = result.peer_order
+    ref = PeerReference(metric=order.metric, explained_issuer=order.explained_issuer,
+                        higher=(order.higher.ticker, order.higher.year),
+                        lower=(order.lower.ticker, order.lower.year))
+    updated = anchor.model_copy(update={"verified_order": ref, "verified_filings": filings})
+    return context.model_copy(update={"recent_users": [*context.recent_users[:-1], updated]})
+
+
+def opening_context(work, request, context, *, origins=None):
+    """Expose at most one original user message, only for explicit opening references."""
+    from finrag.agent.conversation_history import OPENING_REFERENCE
+
+    turn, read = work.turn, work.executor.read_older
+    if (not read or not 3 < turn.sequence <= 25 or turn.input.interaction == "topic_switch"
+            or context.pending_clarification or context.comparison_status != "inactive"
+            or context.archived_user or context.required_history_turn_id
+            or not any(word in request.question.casefold() for word in OPENING_REFERENCE)):
+        return context
+    rows = sorted(read(turn.sequence, turn.sequence - 1), key=lambda r: r.sequence)
+    if ([r.sequence for r in rows] != list(range(1, turn.sequence))
+            or any(r.conversation_id != turn.conversation_id or r.input.interaction == "topic_switch" for r in rows)):
+        return context
+    first = rows[0]
+    result = first.result
+    if (not first.can_update_context or not result or result.outcome != Outcome.ANSWERED
+            or result.disclosure_as_of != request.as_of or len(first.input.raw_message) > 512):
+        return context
+    archived = PriorUserTurn(turn_id=first.id, question=first.input.raw_message)
+    projected = context.model_copy(update={"archived_user": archived})
+    try:
+        bounded, _ = bound_recent_context(projected)
+    except ValueError:
+        return context
+    if bounded.recent_users != context.recent_users:
+        return context
+    if origins is not None:
+        origins.append(first)
+    return projected
+
+
+def clarification_anchor(resolved, request, context, catalog):
+    """Suggest one verified source for review. Never turn a clarification into an answer."""
+    if (resolved.research.action != "clarify" or resolved.intent.tickers or not context.latest_focus
+            or context.comparison_status != "inactive" or context.pending_clarification
+            or context.required_history_turn_id or not context.recent_users or request.reading_context
+            or any((request.confirmed_context or {}).get(k)
+                   for k in ("ticker", "companies", "excluded_tickers", "report_years", "report_document_id"))
+            or catalog.mentions(request.question)
+            or catalog.business_mentions(request.question, request.as_of)
+            or getattr(getattr(resolved, "execution", None), "history", None)
+            or getattr(getattr(resolved, "execution", None), "refusal", None)):
         return None
-    independent = known.research and prepare_independent_disclosure(
-        request, catalog, config, known.task, known.research, known.report_ids,
-    )
-    return DataProposal(
-        tool=known.task, need_ids=data_needs, research_depends_on_data=not independent,
-        display="usd_billions" if known.usd_billions else "source",
-    )
+    prior = context.recent_users[-1]
+    if prior.turn_id != context.latest_focus_turn_id or not prior.verified_filings:
+        return None
+    explained = prior.verified_order and prior.verified_order.explained_issuer
+    if not explained and not (len(context.latest_focus.tickers) == 1 and SAME_FILING.search(request.question)):
+        return None
+    filings = [pair for pair in prior.verified_filings if not explained or pair[0] == explained]
+    if len(filings) != 1:
+        return None
+    ticker, year = filings[0]
+    editions = catalog.by_company_year.get((ticker, year), ())
+    if (ticker not in context.latest_focus.tickers
+            or sum(f.filed_at <= str(request.as_of) for f in editions) != 1):
+        return None
+    years = explicit_fiscal_years(request.question) or set(context.latest_focus.fact_years)
+    if (not years or max(years) > year or (resolved.intent.fact_years and set(resolved.intent.fact_years) != years)):
+        return None
+    return {"tickers": [ticker], "reports": filings, "fact_years": sorted(years), "source_turn_id": prior.turn_id}
 
 
-def propose_tasks(work, request, verified_assignment):
+def propose_tasks(work, request):
     prepared, legacy = work.prepared, work.executor.legacy
-    context, _ = bound_recent_context(prepared.planning_context)
+    context, _ = bound_recent_context(with_verified_order(work, request, prepared.planning_context))
+    # Keep server receipts local. The model sees only the bounded projection.
+    origins = [t for t in prepared.recent_turns if t.conversation_id == work.turn.conversation_id
+               and t.sequence < work.turn.sequence]
+    projected = opening_context(work, request, context, origins=origins)
+    if projected is not context:
+        context = projected
+        work.prepared = prepared = replace(prepared, planning_context=context)
     early, metadata = early_conversation_decision(request, context, prepared.cutoff, work.catalog)
     if early is not None or metadata is not None:
         return {}, None, {"decision": "existing_scope_resolution", "model_called": False}
-    model = TracedModel(legacy.model, work.trace)
-    try:
-        resolved, event = plan_conversation_request(
-            request, context, work.catalog, legacy.config.pipeline, model, ROOT / "data/cache/plans",
-            focus=legacy.config.conversation_focus, group_scope=legacy.config.group_scope_planning,
-            skill=SupervisorSkill,
+    if (not context.pending_clarification and context.comparison_status == "inactive"
+            and not context.required_history_turn_id and (gap := unavailable_annual_lookup(request, work.catalog))):
+        ticker, year, metric, last = gap
+        boundary = TurnResult(
+            outcome=Outcome.INSUFFICIENT, route="filing_metadata", reason="annual_period_unavailable",
+            disclosure_as_of=request.as_of,
+            answer=(f"截至 {request.as_of}，资料库中可用的 {ticker} 年报只覆盖到 FY{last}。"
+                    f"没有可核实 FY{year} 这项金额的年度报表，不能用其他年度的数字代替。"),
         )
-    except PlanRejected:
-        return {}, None, {"decision": "proposal_rejected_use_existing_planner", "model_called": True}
+        return {"result": boundary}, None, {
+            "decision": boundary.reason, "model_called": False, "ticker": ticker, "metric": metric,
+            "requested_year": year, "last_eligible_year": last,
+        }
+    cached = cached_research_plan(work, request, context)
+    if cached and research_only_scope(request, cached):
+        return {"supervisor_resolution": cached}, None, {
+            "decision": "validated_research_cache", "model_called": False, "cache_hit": True,
+        }
+    model = TracedModel(legacy.model, work.trace)
+
+    def ask(current):
+        return plan_conversation_request(
+            request, current, work.catalog, legacy.config.pipeline, model, ROOT / "data/cache/plans",
+            focus=legacy.config.conversation_focus, group_scope=legacy.config.group_scope_planning,
+            skill=SupervisorSkill, prior_turns=origins,
+        )
+
+    repair_trigger = None
+    try:
+        resolved, event = ask(context)
+    except PlanRejected as exc:
+        rejection = {"rejection_code": str(exc).split(":", 1)[0], "model_called": True}
+        if getattr(exc, "data_rejection", None):
+            rejection["initial_data_rejection"] = exc.data_rejection
+        locked = getattr(exc, "retry_scope", {})
+        if locked:
+            rejection["confirmed_scope"] = locked
+        if cached and preserves_retry_scope(cached, locked):
+            return {"supervisor_resolution": cached}, None, {
+                "decision": "proposal_rejected_use_research_cache", "cache_hit": True, **rejection,
+            }
+        with work.trace.stage("financial_plan_recovery", {"trigger": rejection["rejection_code"]}) as span:
+            work.control.repair("planner")
+            retry_assignment = rejection["rejection_code"] in {"invalid_dependencies", "incomplete_retrieval_plan"}
+            try:
+                recovered, recovery = plan_conversation_request(
+                    request, context, work.catalog, legacy.config.pipeline, model, ROOT / "data/cache/plans",
+                    focus=legacy.config.conversation_focus, group_scope=legacy.config.group_scope_planning,
+                    allow_repair=False, skill=AssignmentRepair if retry_assignment else None,
+                    prior_turns=origins, retry_scope=locked,
+                )
+                if not preserves_retry_scope(recovered, locked):
+                    raise PlanRejected("confirmed_scope_changed_during_repair")
+                if getattr(getattr(recovered, "execution", None), "history", None):
+                    raise PlanRejected("repair_requested_history")
+            except PlanRejected as failure:
+                code = str(failure).split(":", 1)[0]
+                if getattr(failure, "data_rejection", None):
+                    rejection["recovery_data_rejection"] = failure.data_rejection
+                span["outputs"] = {"accepted": False, "rejection_code": code, **{
+                    k: v for k, v in rejection.items() if k.endswith("data_rejection")
+                }}
+                return {"result": TurnResult(outcome=Outcome.INVALID, error_code="financial_plan_rejected")}, None, {
+                    "decision": "proposal_rejected_without_verified_plan", "recovery_rejection_code": code, **rejection,
+                }
+            decision = {
+                "decision": "accepted_research_recovery", "recovery_prompt_version": recovery.get("prompt_version"),
+                "recovery_cache_hit": bool(recovery.get("cached")), **rejection,
+            }
+            span["outputs"] = {"accepted": True, "action": recovered.research.action, **decision}
+            if not retry_assignment:
+                return {"supervisor_resolution": recovered}, None, decision
+            repair_trigger = rejection["rejection_code"]
+            span["outputs"]["decision"] = "revalidated_assignment_plan"
+            resolved, event = recovered, recovery
+    review = None
+    if (not repair_trigger and work.control.repairs["planner"] < work.control.policy.max_schema_repairs
+            and work.control.model_calls < work.control.policy.max_model_calls
+            and (anchor := clarification_anchor(resolved, request, context, work.catalog))):
+        # Spend at most the existing repair allowance. The first clarification
+        # stays valid if a second proposal conflicts or cannot resolve the intent.
+        review = {"scope": anchor, "decision": "keep_clarification"}
+        work.control.repair("planner")
+        anchor["review_only"] = True
+        try:
+            candidate, reviewed = plan_conversation_request(
+                request, context, work.catalog, legacy.config.pipeline, model, ROOT / "data/cache/plans",
+                focus=legacy.config.conversation_focus, group_scope=False, allow_repair=False,
+                skill=SupervisorSkill, prior_turns=origins, retry_scope=anchor,
+            )
+            if (candidate.research.action == "retrieve" and not getattr(candidate, "data", None)
+                    and not getattr(getattr(candidate, "execution", None), "history", None)
+                    and candidate.intent.history_source_turn_ids == [anchor["source_turn_id"]]):
+                resolved, event = candidate, reviewed
+                review["decision"] = "verified_research"
+        except PlanRejected as exc:
+            review["reason"] = str(exc).split(":", 1)[0]
+        except PolicyStop as exc:
+            if exc.outcome != Outcome.BUDGET:
+                raise
+            review["reason"] = exc.code
+    if lookup := getattr(getattr(resolved, "execution", None), "history", None):
+        resolved, event, context = continue_with_history(work, request, context, model, lookup, resolved, ask)
+        if resolved.research.action != "retrieve" or event.get("comparison_definition"):
+            return {"supervisor_resolution": resolved}, None, {
+                "decision": "history_boundary", "history_resolution": event["history_resolution"],
+                "model_called": True,
+            }
     if event.get("comparison_definition") or event.get("source") == "segment_margin_followup":
         return {}, None, {"decision": "use_existing_state_commit_path", "model_called": not event.get("cached", False)}
     update: State = {"supervisor_resolution": resolved}
-    recovered = fill_verified_assignment(
-        resolved, request, verified_assignment, work.catalog, legacy.config.pipeline,
-    )
+    execution = getattr(resolved, "execution", None)
+    # The model may flag a restriction but cannot move the session cutoff.
+    if execution and not cutoff_matches(execution.cutoff_quote, request, prepared.cutoff, context, resolved.intent):
+        clarification = clarification_plan(request, ["请确认资料公开截止日期。"], "unresolved_publication_cutoff")
+        return {"supervisor_resolution": clarification}, None, {
+            "decision": "confirm_cutoff", "model_called": not event.get("cached", False),
+        }
+    proposed_tool = resolved.data.tool if getattr(resolved, "data", None) else None
+    recovered = None
+    if not execution and not event.get("data_rejection"):
+        recovered = inherited_growth_proposal(resolved, request, context, work.catalog)
     if recovered:
         resolved = resolved.model_copy(update={"data": recovered})
-    delegation = validate_delegation(resolved, request, context, work.catalog)
+    audit = {k: event[k] for k in ("history_resolution", "standby_data_needs", "syntax_repair", "target_expansion", "data_rejection", "unselected_peers", "data_field")
+             if k in event}
+    if review:
+        audit["clarification_review"] = review
+    if recovered:
+        audit["tool_source"] = "previous_metric_same_filing"
+    delegation = validate_delegation(
+        resolved, request, context, work.catalog, prior_turns=origins, audit=audit,
+    )
+    if repair_trigger:
+        audit.update(rejection_code=repair_trigger, revalidated_assignment=True)
+    if (not repair_trigger and not delegation and audit.get("standby_data_needs")
+            and audit.get("data_rejection") == "unsupported_business_scope"):
+        # The standby builder has already checked the numerical projection. Keep
+        # the complete Research fallback unless the original clauses are disjoint.
+        work.control.repair("planner")
+        with work.trace.stage("financial_scope_review", {"trigger": audit["data_rejection"],
+                                                         "numeric_ids": list(resolved.data.need_ids)}) as span:
+            decision = review_scope(resolved, request, model)
+            audit["scope_review"] = decision
+            span["outputs"] = {"owner_check": decision}
+        if decision == "research":
+            projected = company_projection(resolved)
+            projected_audit = {}
+            delegation = validate_delegation(
+                projected, request, context, work.catalog, prior_turns=origins, audit=projected_audit,
+            )
+            if delegation:
+                audit["original_rejection"] = audit.pop("data_rejection")
+                audit.update(projected_audit)
+                audit.update(tool_source="scope_review", business_scope_owner="research")
+                resolved = projected
+    if not execution and not delegation:
+        annual = project_annual_operation(resolved, request, work.catalog, event)
+        pinned = None
+        projected = annual
+        if not projected and not event.get("data_rejection"):
+            pinned = anchored_growth(resolved, request, context, work.catalog, prepared.recent_turns)
+            projected = pinned or project_numeric_needs(resolved, request, work.catalog)
+        if projected and projected != resolved:
+            projected_audit = {}
+            delegation = validate_delegation(
+                projected, request, context, work.catalog, prior_turns=origins, audit=projected_audit,
+            )
+            if delegation:
+                audit["original_rejection"] = audit.pop("data_rejection", "no_assignment")
+                audit.update(projected_audit)
+                audit["tool_source"] = ("verified_annual_operation" if annual else
+                                        "same_filing_anchor" if pinned else "numeric_need_projection")
+                resolved = projected
+            else:
+                audit["projection_rejection"] = projected_audit.get("data_rejection", "unverified")
     if delegation and isinstance(delegation.task, InventoryDaysCall) and not legacy.config.verified_inventory_days:
+        audit["data_rejection"] = "inventory_days_disabled"
         delegation = None
     if delegation:
         if delegation.research:
@@ -451,19 +875,35 @@ def propose_tasks(work, request, verified_assignment):
                     request, context, work.catalog, legacy.config.pipeline,
                 )
             except PlanRejected:
+                audit["data_rejection"] = "invalid_residual_research_plan"
                 delegation = None
         if delegation:
             update["delegation"] = delegation
+            if audit.get("tool_source") in {"same_filing_anchor", "numeric_need_projection", "verified_annual_operation", "scope_review"}:
+                update["supervisor_resolution"] = resolved
+    if not delegation and getattr(resolved, "data", None):
+        audit.setdefault("data_rejection", "unverified_assignment")
     return update, delegation, {
+        **audit,
         "decision": ("accepted_verified_tool_fallback" if recovered else "accepted_data_assignment")
         if delegation else "accepted_research_plan",
-        "model_called": not event.get("cached", False) and event.get("model_called", True),
+        "model_called": (bool(repair_trigger) or review is not None or "scope_review" in audit
+                         or (not event.get("cached", False) and event.get("model_called", True))),
         "cache_hit": event.get("cached", False),
         "prompt_version": event.get("prompt_version"),
-        "repairs": event.get("repairs", 0),
+        "repairs": event.get("repairs", 0) + int("scope_review" in audit or review is not None or bool(repair_trigger)),
+        **({"linked_comparison_need": event["linked_comparison_need"]} if "linked_comparison_need" in event else {}),
         "proposed_need_ids": [need.id for need in resolved.research.needs],
         "history_source_turn_ids": resolved.intent.history_source_turn_ids,
         "data_need_ids": list(delegation.need_ids) if delegation else [],
+        "proposed_operation": proposed_tool.operation if proposed_tool else None,
+        "proposal": {"tool": proposed_tool.model_dump(mode="json") if proposed_tool else None,
+                     "execution": execution.model_dump(mode="json") if execution else None,
+                     "contract": "typed" if execution else "legacy"},
+        "assignment_source": ("none" if not delegation else audit.get("tool_source")
+                              or ("verified_fallback" if recovered else "assignment_repair" if repair_trigger else "planner")),
+        "verified_operation": delegation.task.operation if delegation and isinstance(delegation.task, ToolCall) else None,
+        "select_peer": delegation.select_peer if delegation else None,
     }
 
 
@@ -488,14 +928,43 @@ def plan_node(state: State, runtime: Runtime[Work]):
             and not work.turn.input.comparison_patch
             and inventory_days_requested(question)
         )
-        if dispatch is None and (inventory_candidate or FACT_YEAR.search(question)):
+        saved = prepared.planning_context and prepared.planning_context.comparison_status == "available"
+        if dispatch is None and saved:
+            work.control.before_sql()
+            work.catalog = work.executor.legacy.store.catalog()
+            if delta := saved_column_delta(prepared, work.turn, work.catalog, work.executor.read_older):
+                doc = work.catalog.by_id[prepared.planning_context.comparison.basis.source_document_id]
+                delivery = FinancialDelivery(
+                    need_id="comparison", metric=delta.task.metric, targets=tuple(delta.task.targets),
+                    operation="difference", unit="usd_billions" if delta.usd_billions else "source",
+                    filings=(FilingPin(document_id=doc.id, accession=doc.accession),),
+                    result_only=True,
+                )
+                source = "verified_followup"
+                dispatch = Dispatch(delta.task, None, delta.reason, (delta.history_id,), (doc.id,),
+                                    delta.usd_billions, (delivery,), strict_filing=True)
+        if dispatch is None and (inventory_candidate or FACT_YEAR.search(question) or work.turn.input.clarification_id):
             try:
                 work.control.before_sql()
                 work.catalog = work.executor.legacy.store.catalog()
                 request = scheduled_request(work, cutoff)
                 if inventory_candidate:
                     inventory = bind_inventory_days(request, prepared.planning_context, work.catalog)
-                if not inventory and FACT_YEAR.search(question):
+                if not inventory and (publication := bind_publication_lookup(prepared, work.turn, work.catalog)):
+                    source = "verified_followup" if publication.history else "explicit"
+                    dispatch = Dispatch(
+                        publication.task, None, "verified_publication_lookup", history=publication.history,
+                        report_ids=publication.report_ids, strict_filing=True,
+                        unavailable_year=publication.unavailable_year,
+                    )
+                elif not inventory and (followup := bind_followup(prepared, work.turn, work.catalog)):
+                    source = "verified_followup"
+                    dispatch = Dispatch(
+                        followup.task, None, followup.reason, (followup.history_id,), usd_billions=followup.usd_billions,
+                    )
+                elif not inventory and FACT_YEAR.search(question) and getattr(work.executor.legacy, "model", None) is None:
+                    # The model-free reference executor retains its closed grammar.
+                    # Never use it to infer an old metric before Supervisor planning.
                     if re.search(SCOPE, question, re.IGNORECASE) or OLD_BASIS.search(question):
                         dispatch = choose_dispatch(prepared, work.turn, work.catalog, work.executor.read_older)
                     if dispatch is None:
@@ -503,6 +972,22 @@ def plan_node(state: State, runtime: Runtime[Work]):
                         dispatch = choose_dispatch(prepared, work.turn, work.catalog, natural=True)
             except Error as exc:
                 span["dependency_error"] = type(exc).__name__
+        reuse = getattr(work.executor.legacy, "try_reuse", None)
+        history = prepared.planning_context
+        if (
+            dispatch is None and inventory is None and reuse and history
+            and not history.pending_clarification and prepared.table_request is None
+        ):
+            work.executor.legacy.record_inputs(prepared, work.trace)
+            if result := reuse(prepared, work.turn, work.trace, work.control):
+                span["outputs"] = {
+                    "source": "verified_history", "outcome": result.outcome,
+                    "history_source_turn_ids": result.source_turn_ids,
+                    "planning": {"decision": "verified_history_reuse", "model_called": False},
+                }
+                span["state_after"] = {"result": result.outcome}
+                return {"result": result}
+            work.prepared = replace(prepared, reuse_checked=True)
         plan = (
             SupervisorPlan(
                 source="resolved_annual_scope" if inventory.history_source_turn_id else "explicit",
@@ -511,15 +996,73 @@ def plan_node(state: State, runtime: Runtime[Work]):
             )
             if inventory else SupervisorPlan.from_dispatch(dispatch, source, cutoff)
         )
-        fast_dispatch = dispatch if dispatch and (source != "resolved_annual_scope" or dispatch.usd_billions) else None
-        if use_supervisor_model(work, fast_dispatch, inventory):
+        if use_supervisor_model(work, dispatch, inventory):
             try:
                 if work.catalog is None:
                     work.control.before_sql()
                     work.catalog = work.executor.legacy.store.catalog()
-                update, delegation, planning = propose_tasks(work, scheduled_request(work, cutoff), dispatch)
+                request = scheduled_request(work, cutoff)
+                update, delegation, planning = propose_tasks(work, request)
+                research_pins = ()
+                if "supervisor_resolution" in update and delegation is None and (
+                    planning["decision"] != "confirm_cutoff"
+                ):
+                    resolution, scope_audit = bind_research_scope(
+                        update["supervisor_resolution"], request, work.prepared.planning_context,
+                        work.prepared.recent_turns, work.catalog, work.executor.legacy.config.pipeline,
+                    )
+                    planning.update(scope_audit)
+                    if scope_audit.get("research_scope") == "restore_comparison_report":
+                        prior = next(t for t in work.prepared.recent_turns if t.id == scope_audit["history_turn"])
+                        snapshot = prior.result.presentation
+                        update["comparison_sources"] = ComparisonSources(snapshot.as_of, tuple(snapshot.citations.values()))
+                    scoped, removed = prune_history_delivery(
+                        resolution, request, work.prepared.planning_context,
+                        work.catalog, work.executor.legacy.config.pipeline,
+                    )
+                    execution = getattr(scoped, "execution", None)
+                    prior_quote = execution.prior_filing_quote if execution else ""
+                    if scoped.research.action == "retrieve" and (
+                        prior_quote or (SAME_FILING.search(question) and prepared.planning_context.latest_focus_turn_id)
+                    ):
+                        # Research-only, cache and repair paths must respect the same
+                        # source as a Data handoff, even when both SEC editions exist.
+                        scoped_request = request.with_filings(execution.filings) if execution else request
+                        research_pins, _ = filing_scope(
+                            scoped_request, prepared.planning_context, work.catalog, scoped.research,
+                            set(scoped.intent.tickers),
+                            [t for t in prepared.recent_turns if t.id in scoped.intent.history_source_turn_ids],
+                            audit=planning, prior_filing_quote=prior_quote,
+                        )
+                        if research_pins:
+                            # The retrieval gate consumes companies as well as document pins.
+                            # Project the exact filing years, keeping fact years unchanged.
+                            pinned = [work.catalog.by_id[key] for key in research_pins]
+                            companies = [c.model_copy(update={"report_years": sorted({
+                                d.fiscal_year for d in pinned if d.ticker == c.ticker
+                            })}) for c in scoped.research.companies]
+                            if all(c.report_years for c in companies):
+                                scoped = scoped.model_copy(update={
+                                    "research": scoped.research.model_copy(update={"companies": companies})
+                                })
+                            else:
+                                research_pins = ()
+                        if not research_pins:
+                            planning["filing_conflict"] = True
+                            scoped = clarification_plan(
+                                request, ["请确认要沿用的公司、年报财年和版本。"], "unresolved_previous_filing",
+                            )
+                    update["supervisor_resolution"] = scoped
+                    if removed:
+                        planning["history_support_only_need_ids"] = removed
+                        planning["delivery_need_ids"] = [need.id for need in scoped.research.needs]
                 span["planning"] = planning
-                if delegation:
+                if "result" in update:
+                    if update["result"].error_code:
+                        work.trace.data.update(status="error", error={"code": update["result"].error_code})
+                    else:
+                        work.trace.data.update(status=update["result"].outcome, runtime_evidence=[])
+                elif delegation:
                     scoped = update["supervisor_resolution"]
                     plan = SupervisorPlan(
                         source="supervisor_model", as_of=cutoff,
@@ -529,9 +1072,20 @@ def plan_node(state: State, runtime: Runtime[Work]):
                         if delegation.research else None,
                         reason="validated_model_assignment", history_source_turn_ids=tuple(scoped.intent.history_source_turn_ids),
                         report_document_ids=delegation.report_ids, usd_billions=delegation.usd_billions,
+                        deliveries=delegation.deliveries, strict_filing=delegation.strict_filing,
                     )
                 elif "supervisor_resolution" in update:
-                    plan = SupervisorPlan(source="supervisor_model", as_of=cutoff, reason="validated_model_research_plan")
+                    from_cache = planning["decision"] in {"validated_research_cache", "proposal_rejected_use_research_cache"}
+                    repaired = planning["decision"] == "accepted_research_recovery"
+                    plan = SupervisorPlan(
+                        source="research_cache" if from_cache else "research_recovery" if repaired else "supervisor_model",
+                        history_source_turn_ids=tuple(update["supervisor_resolution"].intent.history_source_turn_ids),
+                        strict_filing=bool(research_pins), report_document_ids=research_pins,
+                        as_of=cutoff, reason=(
+                            "validated_research_cache" if from_cache else "validated_research_recovery"
+                            if repaired else "validated_model_research_plan"
+                        ),
+                    )
             except Error as exc:
                 span["dependency_error"] = type(exc).__name__
         span["outputs"] = plan.model_dump(mode="json")
@@ -656,7 +1210,7 @@ def legacy_assignment(work):
 def comparison_requested(work, dispatch):
     return (
         work.executor.supervised and dispatch.research is not None and dispatch.task.operation == "lookup"
-        and len(dispatch.task.targets) == 1 and dispatch.task.targets[0].year > 1900
+        and len(dispatch.task.metrics) == 1 and len(dispatch.task.targets) == 1 and dispatch.task.targets[0].year > 1900
         and bool(BARE_CHANGE_EXPLANATION.search(dispatch.research.strip()))
     )
 
@@ -673,14 +1227,23 @@ def run_data(work, dispatch, *, reader=None, operation_id=None):
         "report_document_ids": list(dispatch.report_ids),
         "task_id": "data",
         "compare_previous": compare_previous,
+        "calculation": compile_calculation(
+            dispatch.task, dispatch.reduction, ordered_operands=dispatch.ordered_operands,
+        ).model_dump(mode="json"),
+        **({"unavailable_requested_year": dispatch.unavailable_year} if dispatch.unavailable_year else {}),
+        **({"deliveries": [need.model_dump(mode="json") for need in dispatch.deliveries]} if dispatch.deliveries else {}),
     }) as span:
         receipt = Receipt(values=[], missing=[], error_code="financial_index_unavailable")
         try:
             read_task = comparison_read(dispatch.task) if compare_previous else dispatch.task
-            facts = (reader or work.executor.read)(read_task, cutoff, list(dispatch.report_ids))
-            receipt = execute_tool(
-                dispatch.task, facts, cutoff, dispatch.report_ids, compare_previous=compare_previous,
-            )
+            if dispatch.strict_filing and not dispatch.report_ids:
+                receipt = Receipt(values=[], missing=[], error_code="empty_financial_source_scope")
+            else:
+                facts = (reader or work.executor.read)(read_task, cutoff, list(dispatch.report_ids))
+                receipt = execute_tool(
+                    dispatch.task, facts, cutoff, dispatch.report_ids, compare_previous=compare_previous,
+                    reduction=dispatch.reduction, ordered_operands=dispatch.ordered_operands,
+                )
         except (ConnectionTimeout, QueryCanceled, TimeoutError):
             work.control.check()
             receipt = Receipt(values=[], missing=[], error_code="financial_data_timeout")
@@ -728,8 +1291,38 @@ def run_research(work, prepared, reason=None, *, independent=False):
     return work.executor.legacy(prepared, work.turn, work.trace, work.control)
 
 
+def explanation_sections(accepted, labels, documents):
+    """Share a heading only for adjacent findings with identical verified scope."""
+    sections = []
+    previous = None
+    for need, answer in accepted.items():
+        scope = labels[need], documents[need]
+        if scope == previous and sections[-1] == answer:
+            continue
+        if scope != previous:
+            sections.append(f"**{labels[need]} · 财报解释**")
+        sections.append(answer)
+        previous = scope
+    return sections
+
+
+def explanation_gap_notes(gaps, labels, audit, fallback):
+    """Render trusted validation reasons independently of any model-written gap descriptions."""
+    messages = {
+        "claim_not_delivered": "以下公司的部分解释未通过核验",
+        "claim_evidence_missing": "现有证据只能支持部分解释",
+        "quantified_attribution_unverified": "以下公司的量化归因缺少可核验的年报原文",
+    }
+    grouped = {}
+    for need in gaps:
+        reason = audit["required_explanation_gaps"].get(need)
+        prefix = messages[reason] + "：" if reason in messages else fallback
+        grouped.setdefault(prefix, {})[labels[need]] = None
+    return [prefix + "、".join(names) + "。" for prefix, names in grouped.items()]
+
+
 def join(work, dispatch, receipt, research, explanation=None, *, proof=None, fallback=False, independent=False,
-         model_review=False):
+         model_review=False, peer_status=None):
     if receipt is None:
         if work.executor.supervised:
             with work.trace.stage("financial_join", {"research_outcome": research.outcome}) as span:
@@ -743,16 +1336,49 @@ def join(work, dispatch, receipt, research, explanation=None, *, proof=None, fal
         "research_outcome": research.outcome if research else None,
         "data": {"values": len(receipt.values), "missing": receipt.missing, "error_code": receipt.error_code},
     }) as span:
+        receipt, delivery = scoped_receipt(dispatch.deliveries, receipt, dispatch.task.operation)
         if fallback and research and research.outcome in {Outcome.ANSWERED, Outcome.PARTIAL}:
             span["outputs"] = {
                 "financial_amount": "research_fallback", "outcome": research.outcome,
                 "filing_explanation": research.outcome if dispatch.research else None,
             }
+            if delivery:
+                span["outputs"]["data_deliveries"] = delivery
             span["state_after"] = {"result": span["outputs"]}
             return research
-        data_text = render_receipt(receipt, usd_billions=dispatch.usd_billions)
+        display = receipt_display(
+            dispatch.deliveries, receipt, dispatch.task.operation,
+            compared_issuers=dispatch.reason == "confirmed_metric_comparison",
+        )
+        data_text = render_receipt(
+            receipt, usd_billions=dispatch.usd_billions, show_report=dispatch.strict_filing, display=display,
+        )
+        checked_text = check_displayed_results(
+            dispatch.deliveries, receipt, delivery, data_text, dispatch.usd_billions,
+            selected_operation=dispatch.task.operation, show_report=dispatch.strict_filing,
+        )
+        display_changed = checked_text != data_text
+        data_text = checked_text
+        if dispatch.unavailable_year:
+            cutoff = work.prepared.cutoff.effective
+            data_text = (
+                f"截至 {cutoff}，资料库中没有可用的 FY{dispatch.unavailable_year} 年报。"
+                + ("可核对的上一财年数值如下。\n\n" if receipt.values else "\n\n")
+                + data_text
+            )
+        elif dispatch.reason == "verified_publication_lookup" and receipt.values:
+            filing = receipt.values[0].operands[0]
+            cutoff = work.prepared.cutoff.effective
+            data_text = f"截至 {cutoff}，可使用 {filing.filed} 提交的 FY{filing.report_fy} 年报。\n\n" + data_text
+        bridge = (render_cash_flow_bridge(receipt, usd_billions=dispatch.usd_billions)
+                  if dispatch.research and not dispatch.reduction else None)
+        if bridge:
+            data_text += f"\n\n{bridge}"
         covered = ("failed" if receipt.error_code else "complete" if not receipt.missing
                    else "partial" if receipt.values else "missing")
+        if covered == "complete" and any(status != "complete" for status in delivery.values()):
+            covered = "partial" if receipt.values else "missing"
+            data_text += "\n\n部分财务要求仍缺可核实的计算结果。"
         compare_previous = comparison_requested(work, dispatch)
         comparison_missing = compare_previous and receipt.previous is None
         research_timeout = bool(research and research.outcome == Outcome.TIMEOUT)
@@ -770,15 +1396,28 @@ def join(work, dispatch, receipt, research, explanation=None, *, proof=None, fal
             draft = (
                 proof.draft if proof and research and research.outcome in {Outcome.ANSWERED, Outcome.PARTIAL} else {}
             )
+            accounting_check = draft.get("accounting_check", {})
+            inventory_mismatch = False
+            if accounting_check.get("decision") == "inventory_component_bridge":
+                from finrag.financial.accounting_answers import inventory_totals_match
+
+                inventory_mismatch = not inventory_totals_match(accounting_check, receipt, evidence)
+                if inventory_mismatch:
+                    draft = {}
             accepted, gaps, statements, explanation_audit = review_explanation(
                 explanation, draft, evidence, amount_comparison_verified=receipt.previous is not None,
+                data_metric=dispatch.task.metric if dispatch.task.operation == "lookup" else dispatch.task.operation,
+                allow_comparison=not independent and not explanation.recover_disclosure, receipt=receipt,
             )
+            if inventory_mismatch:
+                explanation_audit["inventory_totals_mismatch"] = True
             room_for_review = (
                 work.control.model_calls < work.control.policy.max_model_calls
                 and work.control.provider_calls < work.control.policy.max_provider_calls
             )
             if model_review and room_for_review and gaps and accepted and not research_timeout:
-                candidates = [key for key in gaps if key in accepted and key not in explanation_audit["citation_scope_conflicts"]]
+                blocked = set(explanation_audit["citation_scope_conflicts"]) | explanation_audit["required_explanation_gaps"].keys()
+                candidates = [key for key in gaps if key in accepted and key not in blocked]
                 if candidates:
                     try:
                         resolved = review_coverage(
@@ -795,14 +1434,14 @@ def join(work, dispatch, receipt, research, explanation=None, *, proof=None, fal
                     ticker for task in explanation.plan.tasks if need in task.need_ids for ticker in task.tickers
                 })) for need in explanation.documents
             }
-            sections = [f"**{labels[need]} · 财报解释**\n\n{answer}" for need, answer in accepted.items()]
+            sections = explanation_sections(accepted, labels, explanation.documents)
             if gaps:
                 gap_reason = "当前证据不足以完整说明：" if independent else "当前证据不足以完整说明以下公司的管理层解释："
                 if research_timeout:
                     gap_reason = "财报研究超时，未能交付："
                 if research and research.error_code and not research_timeout:
                     gap_reason = "财报研究未完成，未能交付："
-                sections.append(gap_reason + "、".join(labels[n] for n in gaps) + "。")
+                sections.extend(explanation_gap_notes(gaps, labels, explanation_audit, gap_reason))
             research_text = "\n\n".join(sections)
             has_research = bool(accepted)
             research_ok = not gaps
@@ -822,7 +1461,7 @@ def join(work, dispatch, receipt, research, explanation=None, *, proof=None, fal
         if research and research.pending:
             result = research.model_copy(update={"answer": f"{data_text}\n\n{research.answer}"})
         else:
-            full = covered == "complete" and research_ok and not comparison_missing
+            full = covered == "complete" and research_ok and not comparison_missing and not dispatch.unavailable_year
             if full:
                 outcome = Outcome.ANSWERED
             elif receipt.values or has_research:
@@ -836,13 +1475,24 @@ def join(work, dispatch, receipt, research, explanation=None, *, proof=None, fal
             fiscal_scope = ResolvedIntent(
                 question=work.prepared.request.question[:1600],
                 tickers=sorted({t.ticker for t in dispatch.task.targets}),
-                fact_years=sorted({t.year for t in dispatch.task.targets}),
-                metric=dispatch.task.metric or dispatch.task.operation, business_scope="consolidated",
-                formula=dispatch.task.operation if dispatch.task.operation != "lookup" else None,
+                fact_years=sorted({t.year for t in dispatch.task.targets} | (
+                    {dispatch.unavailable_year} if dispatch.unavailable_year else set()
+                )),
+                metric=dispatch.task.annual_metric, business_scope="consolidated",
+                formula=dispatch.reduction or (dispatch.task.operation if dispatch.task.operation != "lookup" else None),
                 unit=display_unit(receipt, dispatch.usd_billions),
                 history_source_turn_ids=list(dispatch.history),
             )
-            extra = research_text or ("财报解释未能交付。" if dispatch.research else "")
+            if peer_status == "tie":
+                extra = "两家公司金额相同，无法唯一选出一家做后续解释。"
+            elif peer_status == "period_tie":
+                extra = "两个财年结果相同，无法唯一选出一个财年。"
+            elif peer_status == "period_unavailable":
+                extra = "现有证据无法确认应解释的财年。"
+            elif peer_status and peer_status not in {"verified_peer", "verified_period"}:
+                extra = "无法核对比较结果和年报范围，因此未选择公司做后续解释。"
+            else:
+                extra = research_text or ("财报解释未能交付。" if dispatch.research else "")
             result = (research or TurnResult(outcome=outcome)).model_copy(update={
                 "answer": "\n\n".join(part for part in (data_text, extra) if part),
                 "outcome": outcome, "resolved_question": work.prepared.request.question,
@@ -851,10 +1501,25 @@ def join(work, dispatch, receipt, research, explanation=None, *, proof=None, fal
                 "presentation": presentation,
                 "source_turn_ids": list(dict.fromkeys([*dispatch.history, *(research.source_turn_ids if research else [])])),
                 "error_code": receipt.error_code or (research.error_code if research else None),
+                **({"disclosure_as_of": work.prepared.cutoff.effective}
+                   if work.executor.supervised and receipt.values and work.prepared.cutoff
+                   and not work.prepared.cutoff.needs_clarification else {}),
                 "report_document_ids": sorted(
                     research_docs | {f.document_id for row in receipt.values for f in row.operands}
                 ),
             })
+        paired_lookup = (dispatch.task.operation == "lookup" and len(receipt.values) == 2
+                         and not independent and explanation and research_ok and research_docs
+                         and len(fiscal_scope.fact_years) == 1)
+        if (result.outcome == Outcome.ANSWERED and not result.error_code and covered == "complete"
+                and (peer_status == "verified_peer" or paired_lookup
+                     or any(d.operation == "issuer_comparison" for d in dispatch.deliveries))):
+            result.peer_order = verified_order(receipt)
+            if result.peer_order and explanation and research_docs and work.catalog:
+                owners = {work.catalog.by_id[key].ticker if key in work.catalog.by_id else None
+                          for key in research_docs}
+                if len(owners) == 1 and owners <= {result.peer_order.higher.ticker, result.peer_order.lower.ticker}:
+                    result.peer_order.explained_issuer = next(iter(owners))
         research_status = research.outcome if research else None
         if explanation_audit is not None:
             if research_ok:
@@ -866,8 +1531,19 @@ def join(work, dispatch, receipt, research, explanation=None, *, proof=None, fal
         span["outputs"] = {
             "financial_amount": covered, "filing_explanation": research_status, "outcome": result.outcome,
         }
+        if result.peer_order:
+            span["outputs"]["verified_order"] = result.peer_order.model_dump(mode="json")
+        if delivery:
+            span["outputs"]["data_deliveries"] = delivery
+            span["outputs"]["data_outputs"] = {d.need_id: list(d.outputs) for d in dispatch.deliveries}
+            span["outputs"]["display_filtered"] = display_changed
+        if dispatch.unavailable_year:
+            span["outputs"]["publication_fallback"] = {"unavailable_requested_year": dispatch.unavailable_year,
+                                                        "selected_fact_year": dispatch.task.targets[0].year}
         if compare_previous:
             span["outputs"]["annual_amount_comparison"] = "unverified" if comparison_missing else "source_verified"
+        if bridge:
+            span["outputs"]["cash_flow_bridge"] = "source_verified"
         if independent:
             span["outputs"]["workers"] = {
                 "data": "timeout" if data_timeout else covered,
@@ -893,13 +1569,19 @@ def data_node(state: State, runtime: Runtime[Work]):
             "objective": delegation.objective, "need_ids": list(delegation.need_ids),
             "choices": [choice.model_dump(mode="json") for choice in (delegation.task, delegation.alternate)],
         }) as span:
-            chosen = select_tool(delegation, TracedModel(work.executor.legacy.model, work.trace))
-            span["outputs"] = {"selected_tool": chosen.model_dump(mode="json") if chosen else None}
+            known = choose_dispatch(work.prepared, work.turn, work.catalog, natural=True) if work.catalog else None
+            if known and known.research is None and known.task in (delegation.task, delegation.alternate):
+                chosen, selection_source = known.task, "explicit_request"
+            else:
+                chosen, selection_source = select_tool(delegation, TracedModel(work.executor.legacy.model, work.trace)), "model"
+            span["outputs"] = {"selected_tool": chosen.model_dump(mode="json") if chosen else None,
+                               "source": selection_source}
             span["state_before"] = {"selected_tool": None}
             span["state_after"] = span["outputs"]
         if chosen is None:
             return {"receipt": Receipt(values=[], missing=["data_tool_selection_unresolved"])}
-        assignment = replace(assignment, task=chosen)
+        if chosen == delegation.alternate:
+            assignment = replace(assignment, task=chosen, deliveries=delegation.alternate_deliveries)
         return {"selected_dispatch": assignment, "receipt": run_data(work, assignment)}
     request = scheduled_request(work, plan.as_of)
     work.control.enter_node("financial_data")
@@ -946,6 +1628,48 @@ def parallel_data_node(state: State, runtime: Runtime[Work]):
     return {"receipt": receipt, "data_stages": stages}
 
 
+def authorized_assignment(state: State):
+    """Rebuild the selected contract from the Supervisor's approved choices."""
+    primary = state["plan"].assignment()
+    chosen = state.get("selected_dispatch")
+    if chosen is None or chosen == primary:
+        return primary
+    delegation = state.get("delegation")
+    if primary and delegation and delegation.alternate and delegation.alternate_deliveries:
+        alternate = replace(primary, task=delegation.alternate, deliveries=delegation.alternate_deliveries)
+        if chosen == alternate and primary.task == delegation.task and primary.deliveries == delegation.deliveries:
+            return alternate
+    return None
+
+
+def pinned_research_allowed(assignment, resolved, catalog, as_of):
+    """Allow an empty lookup to use the original plan only inside the exact filing pin."""
+    if not resolved or not catalog or assignment.research or len(assignment.report_ids) != 1:
+        return False
+    plan = resolved.research
+    if (plan.action != "retrieve" or plan.period_basis != "report_fy" or plan.as_of != as_of
+            or len(plan.companies) != 1 or not assignment.deliveries
+            or {need.id for need in plan.needs} != {d.need_id for d in assignment.deliveries}):
+        return False
+    company, = plan.companies
+    return ({t.ticker for t in assignment.task.targets} == {company.ticker}
+            and set(catalog.documents(company, as_of)) == set(assignment.report_ids))
+
+
+def verified_fallback_sources(assignment, result, evidence, catalog, as_of):
+    return verified_report_sources(assignment.report_ids, result, evidence, catalog, as_of)
+
+
+def verified_report_sources(pins, result, evidence, catalog, as_of):
+    if len(pins) != 1 or not evidence or set(result.report_document_ids) != set(pins):
+        return False
+    if not matches_filing(pins[0], evidence, catalog, as_of):
+        return False
+    cited = set(CITATION.findall(result.answer or ""))
+    labels = {row.get("citation") for row in evidence}
+    return bool(cited) and len(labels) == len(evidence) and cited <= labels
+
+
 def review_data_node(state: State, runtime: Runtime[Work]):
     work, plan = runtime.context, state["plan"]
     if task := plan.inventory:
@@ -959,10 +1683,12 @@ def review_data_node(state: State, runtime: Runtime[Work]):
         work.trace.data["stages"].sort(key=lambda stage: stage["started_at"])
     work.control.enter_node("financial_review_data")
     work.trace.operation_id = work.control.operation_id
-    assignment = state.get("selected_dispatch") or plan.assignment()
-    valid = valid_receipt(
+    selected = authorized_assignment(state)
+    assignment = selected or plan.assignment()
+    valid = selected is not None and valid_receipt(
         assignment.task, receipt, plan.as_of, assignment.report_ids,
-        compare_previous=comparison_requested(work, assignment),
+        compare_previous=comparison_requested(work, assignment), reduction=assignment.reduction,
+        ordered_operands=assignment.ordered_operands,
     )
     if not valid:
         receipt = Receipt(values=[], missing=[], error_code="invalid_financial_receipt")
@@ -971,25 +1697,37 @@ def review_data_node(state: State, runtime: Runtime[Work]):
         and bool(receipt.missing) and all(
             note == "data_tool_selection_unresolved" or note.endswith("no_eligible_fact") for note in receipt.missing
         )
+        and (not assignment.strict_filing or (
+            all(note.endswith("no_eligible_fact") for note in receipt.missing)
+            and pinned_research_allowed(assignment, state.get("supervisor_resolution"), work.catalog, plan.as_of)
+        ))
     )
+    research_receipt, _ = scoped_receipt(assignment.deliveries, receipt, assignment.task.operation)
     explanation = state.get("independent")
     if explanation and (state["schedule"] == "parallel" or not fallback):
-        amounts = delivered_amounts(assignment.task, receipt, complete=False) or {}
+        amounts = delivered_amounts(assignment.task, research_receipt, complete=False) or {}
         explanation = bind_explanation_amounts(explanation, amounts)
         # Both branches already ran on the parallel path. The filing result can stand alone.
         fallback = False
     elif delegation := state.get("delegation"):
         if delegation.research and valid and not fallback:
             explanation = bind_explanation_amounts(
-                delegation.research, delivered_amounts(assignment.task, receipt, complete=False) or {},
+                delegation.research, delivered_amounts(assignment.task, research_receipt, complete=False) or {},
             )
     elif assignment.research and work.catalog is not None and valid:
         explanation = prepare_explanation(
             scheduled_request(work, plan.as_of), work.catalog, work.executor.legacy.config.pipeline, assignment.task,
-            receipt, assignment.research, assignment.report_ids,
+            research_receipt, assignment.research, assignment.report_ids,
         )
+    peer_request = peer_status = None
     if fallback:
         explanation = None
+    elif (delegation := state.get("delegation")) and delegation.select_peer:
+        select = period_explanation if delegation.select_period else ranked_explanation
+        explanation, peer_request, peer_status = select(
+            delegation.research, research_receipt, delegation.select_peer, work.catalog,
+            work.executor.legacy.config.pipeline,
+        )
     with work.trace.stage("financial_review_data", {
         "task": assignment.task.model_dump(mode="json"), "value_count": len(state["receipt"].values),
         "cutoff": str(plan.as_of), "report_document_ids": list(assignment.report_ids),
@@ -997,14 +1735,18 @@ def review_data_node(state: State, runtime: Runtime[Work]):
     }) as span:
         span["state_before"] = {"verified_receipt": None, "explanation": None}
         span["outputs"] = {
-            "receipt_valid": valid, "research_fallback": fallback,
+            "receipt_valid": valid, "dispatch_authorized": selected is not None, "research_fallback": fallback,
+            "pinned_fallback": fallback and assignment.strict_filing,
             "handoff": explanation.trace() if explanation else None,
+            "peer_status": peer_status,
+            "selected_issuer": explanation.plan.companies[0].ticker if peer_request else None,
         }
         span["state_after"] = {
             "verified_receipt": {"value_count": len(receipt.values), "error_code": receipt.error_code},
             "explanation": span["outputs"]["handoff"], "research_fallback": fallback,
         }
-    return {"verified_receipt": receipt, "explanation": explanation, "research_fallback": fallback}
+    return {"verified_receipt": receipt, "explanation": explanation, "research_fallback": fallback,
+            "peer_request": peer_request, "peer_status": peer_status}
 
 
 def review_inventory_result(work, result, task):
@@ -1030,19 +1772,64 @@ def review_inventory_result(work, result, task):
 
 def research_node(state: State, runtime: Runtime[Work]):
     work = runtime.context
-    reason = ("no_verified_fact" if state.get("research_fallback") else "requested_filing_explanation"
-              if state["plan"].explanation else "existing_scope_and_research")
+    reason = "existing_scope_and_research"
+    if state.get("research_fallback"):
+        reason = "no_verified_fact"
+    elif state["plan"].explanation:
+        reason = "requested_filing_explanation"
+    elif state["plan"].source == "research_recovery":
+        reason = "validated_research_recovery"
     prepared = work.prepared
     explanation = None if state.get("research_fallback") else state.get("explanation") or state.get("independent")
     resolved = state.get("supervisor_resolution")
-    if resolved:
+    if peer_request := state.get("peer_request"):
+        reason = "verified_peer_explanation"
+        if explanation.recover_disclosure:
+            # The selector has already validated this exact projected plan.
+            documents = frozenset().union(*explanation.documents.values())
+            peer_request = peer_request.within_documents(documents).with_checked_plan(
+                work.catalog, explanation.plan, work.executor.legacy.config.pipeline,
+            )
+        prepared = replace(prepared, request=peer_request, plan=explanation.plan, supervisor_resolution=None,
+                           planning_context=None, explanation_only=True)
+    elif resolved:
         if explanation:
             resolved = resolved.model_copy(update={"research": explanation.plan})
-        prepared = replace(prepared, supervisor_resolution=resolved, explanation_only=bool(explanation))
+        prepared = replace(prepared, supervisor_resolution=resolved, explanation_only=bool(explanation),
+                           comparison_sources=None if explanation else state.get("comparison_sources"))
     elif explanation:
         prepared = replace(prepared, plan=explanation.plan, planning_context=None, explanation_only=True)
+    if (execution := getattr(resolved, "execution", None)) and execution.filings and not peer_request:
+        prepared = replace(prepared, request=prepared.request.with_filings(execution.filings))
+    if explanation and explanation.research_focus:
+        prepared = replace(prepared, request=prepared.request.with_research_focus(
+            explanation.research_focus, metric=explanation.metric,
+        ))
+    # A peer rewrite can remove the user's source wording. Carry the authorized
+    # documents independently of the worker question, including on fallback.
+    pins = ()
+    if explanation:
+        documents = frozenset().union(*explanation.documents.values())
+        prepared = replace(prepared, request=prepared.request.within_documents(documents))
+    elif state["plan"].strict_filing and state["plan"].financial is None:
+        pins = state["plan"].report_document_ids
+    elif state.get("research_fallback") and (assignment := authorized_assignment(state)) and assignment.strict_filing:
+        pins = assignment.report_ids
+    if pins:
+        prepared = replace(prepared, request=prepared.request.within_documents(pins))
+    start_nodes = work.control.node_count
     result = run_research(work, prepared, reason, independent=state.get("independent") is not None)
-    update: State = {"research": result}
+    if pins:
+        stage = "financial_fallback_sources" if state.get("research_fallback") else "research_history_sources"
+        with work.trace.stage(stage, {"pins": list(pins)}) as span:
+            verified = verified_report_sources(
+                pins, result, work.trace.data.get("runtime_evidence"), work.catalog, state["plan"].as_of,
+            )
+            span["outputs"] = {"accepted": verified}
+            if not verified and result.outcome in {Outcome.ANSWERED, Outcome.PARTIAL}:
+                result = TurnResult(outcome=Outcome.INSUFFICIENT, error_code="unverified_filing_fallback")
+                work.trace.data.update(runtime_evidence=[], generation={})
+    update: State = {"research": result, "research_nodes": work.control.node_count - start_nodes}
     if prepared.explanation_only:
         update["research_proof"] = ResearchProof(
             work.trace.data.get("generation", {}),
@@ -1051,7 +1838,7 @@ def research_node(state: State, runtime: Runtime[Work]):
     return update
 
 
-def join_node(state: State, runtime: Runtime[Work]):
+def finalize_response(state: State, runtime: Runtime[Work]):
     if state["plan"].inventory:
         work, result = runtime.context, state["inventory_result"]
         work.control.enter_node("financial_join")
@@ -1064,19 +1851,85 @@ def join_node(state: State, runtime: Runtime[Work]):
             span["state_before"] = {"result": None}
             span["state_after"] = {"result": span["outputs"]}
         return {"result": result}
+    selected = authorized_assignment(state)
+    if state.get("selected_dispatch") and selected is None:
+        return {"result": TurnResult(outcome=Outcome.INVALID, error_code="unauthorized_data_dispatch")}
     return {"result": join(
-        runtime.context, state.get("selected_dispatch") or state["plan"].assignment(),
+        runtime.context, selected,
         state.get("verified_receipt"), state.get("research"),
         state.get("explanation"), proof=state.get("research_proof"), fallback=state.get("research_fallback", False),
         independent=state.get("independent") is not None,
-        model_review=state["plan"].source == "supervisor_model",
+        model_review=state["plan"].source == "supervisor_model" and not state.get("delivery"),
+        peer_status=state.get("peer_status"),
     )}
 
 
-def after_data(state: State):
-    if state["schedule"] == "parallel":
-        return "join"
-    return "research" if state["route"] == "data_then_research" or state["research_fallback"] else "join"
+def _model_step(work, delivery, *, review=False, feedback=None):
+    request = delivery.request(review=review, feedback=feedback)
+    with work.trace.stage(request["purpose"], {"feedback": feedback.model_dump() if feedback else None}) as span:
+        model = TracedModel(work.executor.legacy.model, work.trace)
+        try:
+            response = model.generate(**request)
+            result = delivery.parse(response, review=review)
+        except (BudgetExceeded, ProviderFailure, PlanRejected, ValidationError) as exc:
+            span["outputs"] = {"fallback": type(exc).__name__}
+            return None
+        span["outputs"] = result.model_dump() if review else result
+        return result
+
+
+def critic_node(state: State, runtime: Runtime[Work]):
+    """The reviewer cannot write an answer or replace worker state."""
+    return {"feedback": _model_step(runtime.context, state["delivery"], review=True)}
+
+
+def supervise(state: State, runtime: Runtime[Work], *, check=None, commit=None):
+    """Collect typed worker results, request a dependency or review, and finalize exactly once."""
+    work = runtime.context
+    update = {}
+    if ("receipt" in state and "verified_receipt" not in state) or "inventory_result" in state:
+        update = review_data_node(state, runtime)
+        state = {**state, **update}
+        dependent = state["route"] == "data_then_research" or state["research_fallback"]
+        unavailable = state.get("peer_status") and not state.get("peer_request")
+        if dependent and state["schedule"] != "parallel" and not unavailable:
+            return update
+    if check and "delivery" not in state:
+        update.update(check(state, runtime))
+        if "result" in update:
+            return update
+        state = {**state, **update}
+
+    mode = getattr(work.executor, "synthesis", "legacy")
+    delivery = state.get("delivery")
+    if mode != "legacy" and not delivery and state.get("explanation"):
+        delivery = prepare_delivery(state, work, authorized_assignment(state))
+        if delivery:
+            update["delivery"] = delivery
+            if mode == "critic" and _room(work, 2):
+                return update
+    if delivery and _room(work, 1):
+        draft = _model_step(work, delivery, feedback=state.get("feedback"))
+        if draft:
+            proof = replace(state["research_proof"], draft=draft)
+            handoff = replace(state["explanation"], research_focus={})
+            state = {**state, "research_proof": proof, "explanation": handoff}
+    update.update(finalize_response({**update, **state}, runtime))
+    if commit:
+        commit(state, update["result"], runtime)
+    return update
+
+
+def _room(work, calls):
+    control = work.control
+    return (control.model_calls + calls <= control.policy.max_model_calls
+            and control.provider_calls + calls <= control.policy.max_provider_calls)
+
+
+def next_step(state: State):
+    if "result" in state:
+        return END
+    return "critic" if state.get("delivery") else "research"
 
 
 def dispatch_workers(state: State):
@@ -1089,26 +1942,75 @@ def dispatch_workers(state: State):
 def compile_supervisor():
     graph = StateGraph(State, context_schema=Work)
     graph.add_node("plan", plan_node)
+    graph.add_edge(START, "plan")
+    graph.add_conditional_edges("plan", lambda state: END if "result" in state else "dispatch", [END, "dispatch"])
+    return connect_workers(graph).compile(name="financial_supervisor")
+
+
+def connect_workers(graph, *, check=None, commit=None):
+    """Keep the synchronization barrier on the edge. Only the Supervisor can publish."""
+    def supervisor(state: State, runtime: Runtime[Work]):
+        return supervise(state, runtime, check=check, commit=commit)
+
     graph.add_node("dispatch", dispatch_node)
     graph.add_node("data", data_node)
     graph.add_node("parallel_data", parallel_data_node)
     graph.add_node("parallel_research", research_node)
-    graph.add_node("review_data", review_data_node)
     graph.add_node("research", research_node)
-    graph.add_node("join", join_node)
-    graph.add_edge(START, "plan")
-    graph.add_edge("plan", "dispatch")
+    graph.add_node("supervisor", supervisor, input_schema=graph.state_schema)
+    graph.add_node("critic", critic_node)
     graph.add_conditional_edges("dispatch", dispatch_workers, ["research", "data", "parallel_data", "parallel_research"])
-    graph.add_edge("data", "review_data")
-    graph.add_edge(["parallel_data", "parallel_research"], "review_data")
-    graph.add_conditional_edges("review_data", after_data, ["research", "join"])
-    graph.add_edge("research", "join")
-    graph.add_edge("join", END)
-    return graph.compile(name="financial_supervisor")
+    graph.add_edge(["parallel_data", "parallel_research"], "supervisor")
+    for source in ("data", "research", "critic"):
+        graph.add_edge(source, "supervisor")
+    graph.add_conditional_edges("supervisor", next_step, ["research", "critic", END])
+    return graph
+
+
+def record_report_basis(work, result):
+    """Commit a single explicitly requested comparative column, never the answer text."""
+    from finrag.agent.comparison_memory import column_directive
+
+    question = work.turn.input.raw_message
+    intent = result.resolved_intent
+    if (result.comparison_definition or result.baseline_mutation or result.error_code
+            or result.outcome != Outcome.ANSWERED or not result.answer.strip()
+            or not intent or len(intent.tickers) != 1 or len(intent.fact_years) != 1
+            or not consolidated_scope(intent.business_scope) or intent.business_members
+            or not result.disclosure_as_of or len(result.report_document_ids) != 1
+            or work.turn.input.comparison_patch or not work.catalog):
+        return
+    year = column_directive(question)
+    if (year is None or intent.fact_years != [year] or quoted_metrics(question) != {intent.metric}
+            or work.catalog.mentions(question) != set(intent.tickers)):
+        return
+    named, excluded, _ = literal_versions(normalized_forms(question), work.catalog.companies, ())
+    doc = work.catalog.by_id.get(result.report_document_ids[0])
+    if (not doc or doc.ticker != intent.tickers[0] or doc.filed_at > str(result.disclosure_as_of)
+            or doc.fiscal_year < year or excluded or set(named) != {doc.fiscal_year}):
+        return
+    if result.route != "financial_tools":
+        pins = result.presentation.citations if result.presentation else {}
+        if not pins or any(pin.document_id != doc.id or pin.document_hash != doc.sha256 for pin in pins.values()):
+            return
+    result.comparison_definition = ComparisonBasis(
+        ticker=doc.ticker, metric=intent.metric, base_fiscal_year=year, presentation="reported",
+        business_scope=intent.business_scope, source_document_id=doc.id, unit=intent.unit,
+    )
 
 
 class FinancialTurnExecutor:
-    def __init__(self, legacy, *, supervised=False, read_older=None, parallel_reader=None):
+    def __init__(self, legacy, *, supervised=False, read_older=None, parallel_reader=None, strict_opening=False,
+                 short_policy=None, synthesis="legacy"):
+        if synthesis not in {"legacy", "direct", "critic"} or (not supervised and synthesis != "legacy"):
+            raise ValueError("invalid_supervisor_synthesis")
+        self.synthesis = synthesis
+        if short_policy is not None and (not supervised or strict_opening or short_policy not in {"bounded", "single"}):
+            raise ValueError("invalid_short_dialogue_experiment")
+        self.short_policy = short_policy
+        if strict_opening and not supervised:
+            raise ValueError("strict_opening_requires_supervisor")
+        self.strict_opening = strict_opening
         self.legacy, self.supervised, self.read_older = legacy, supervised, read_older
         self.parallel_reader = parallel_reader
 
@@ -1117,8 +2019,18 @@ class FinancialTurnExecutor:
 
     def __call__(self, prepared, turn, trace, control):
         work = Work(self, prepared, turn, trace, control)
+        if self.short_policy:
+            from finrag.financial.staged import run_short_dialogue
+
+            return run_short_dialogue(work, adaptive=self.short_policy == "bounded")
+        if self.strict_opening and turn.sequence == 1:
+            from finrag.financial.staged import strict_opening
+
+            return strict_opening(work)
         if self.supervised:
-            return compile_supervisor().invoke({}, context=work)["result"]
+            result = compile_supervisor().invoke({}, context=work)["result"]
+            record_report_basis(work, result)
+            return result
         decision = legacy_assignment(work)
         receipt = run_data(work, decision) if decision else None
         research = run_research(work, prepared, "requested_filing_explanation" if decision else None) if (

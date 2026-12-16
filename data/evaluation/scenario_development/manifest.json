@@ -1,0 +1,21 @@
+{
+  "version": "scenario-development-1.0.0",
+  "include_frozen_controls": false,
+  "review_status": "frozen_development_assistant_reviewed",
+  "rubric_sha256": "a4b76a2baf231dfad0a9d56a1227dd825d0ff623af2623c4c5cc827ad2c6b23c",
+  "operand_binding": "source_cell_v1",
+  "frozen_input_sha256": "d55a98b6aa675cf7681bb201f6e490111939375afb1f00bf14fa9c7042c580b9",
+  "file_sha256": {
+    "inputs.jsonl": "25a7fbe296f0fcbe736017c9b2a1515a463d34b814c4e1d6e0b3d75b2be7575a",
+    "labels.jsonl": "70660094b55da19d55ca5e9bc95ffe6875f462bb14ec84836910a5ee013cfefe",
+    "source_catalog.jsonl": "639bebc646e9bd092d389fa5aeae8f59cd606c1f6b8a7948ede7bb93a7657b77"
+  },
+  "design": {
+    "answerable_per_route": 12,
+    "mixed_per_schedule": 6,
+    "controls_per_type": 2,
+    "followups": 28
+  },
+  "predecessor_sha256": "5ddb4b732628b5a150ea7d896bd620837f8de92054fb9f05d4b3c14a58868ba5",
+  "independent_human_review": false
+}

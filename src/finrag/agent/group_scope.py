@@ -59,7 +59,8 @@ TRAILING_DESCRIPTION = re.compile(
     r"separate (?:segment |business )?(?:revenue|sales|disclosure)|分别(?:列示|披露))[）)]\s*$",
     re.IGNORECASE,
 )
-PART_SEPARATOR = re.compile(r"\s*(?:[与和及、＋+]|\band\b|&)\s*", re.IGNORECASE)
+PART_SEPARATOR = re.compile(r"\s*(?:[与和及、＋+]|\band\b|(?<!\w)&|&(?!\w))\s*", re.IGNORECASE)
+LEGACY_SEPARATOR = re.compile(PART_SEPARATOR.pattern + r"|[;,；，/]", re.IGNORECASE)
 NEGATION = re.compile(
     r"不要|排除|不含|不包括|去掉|\b(?:without|exclude|excluding|except)\b", re.IGNORECASE
 )
@@ -74,32 +75,43 @@ class GroupPlan:
     operation: str
 
 
+def legacy_members(label):
+    """Compatibility for stored labels. Never authorize reuse from a label alone."""
+    scope = DISPLAY_SUFFIX.sub("", TRAILING_DESCRIPTION.sub("", (label or "").strip()))
+    return tuple(p.strip() for p in LEGACY_SEPARATOR.split(SCOPE_SUFFIX.sub("", scope).strip()))
+
+
 def named_parts(focus, history, ticker):
-    scope = (focus.business_scope or "").strip()
-    if NEGATION.search(scope):
+    parts = tuple(focus.business_members) or legacy_members(focus.business_scope)
+    if focus.tickers != [ticker] or not 2 <= len(parts) <= 4 or len({p.casefold() for p in parts}) != len(parts):
         return (), None
-    scope = DISPLAY_SUFFIX.sub("", TRAILING_DESCRIPTION.sub("", scope))
-    parts = tuple(
-        p.strip()
-        for p in PART_SEPARATOR.split(SCOPE_SUFFIX.sub("", scope).strip())
-        if p.strip()
-    )
-    if not 2 <= len(parts) <= 4 or len({p.casefold() for p in parts}) != len(parts):
+    if len(" + ".join(parts)) > 200 or NEGATION.search(focus.business_scope or ""):
         return (), None
-    if any(
-        len(p) > 60 or p.casefold() == ticker.casefold() or not re.fullmatch(r"[\w][\w .-]*", p)
-        for p in parts
-    ):
+    if any(not p or len(p) > 60 or p.casefold() == ticker.casefold() or NEGATION.search(p) for p in parts):
         return (), None
-    pattern = (
-        r"(?<![A-Za-z0-9_])"
-        + PART_SEPARATOR.pattern.join(re.escape(p) for p in parts)
-        + r"(?![A-Za-z0-9_])"
-    )
+    # A real user must have named the group together. In particular a slash in
+    # the label of a single product cannot authorize a sum of two products.
+    separator = rf"(?:{PART_SEPARATOR.pattern}|\s*[,，]\s*(?:and\b\s*)?)"
+    pattern = r"(?<![A-Za-z0-9_])" + separator.join(map(re.escape, parts)) + r"(?![A-Za-z0-9_])"
     for turn in reversed(history):
         if not NEGATION.search(turn.question) and re.search(pattern, turn.question, re.IGNORECASE):
             return parts, turn
     return (), None
+
+
+def bind_members(intent, history):
+    """Persist only groups grounded in an authorized user turn, never generated prose."""
+    if len(intent.tickers) != 1:
+        return intent.model_copy(update={"business_members": []})
+    if intent.business_members and intent.business_scope:
+        label = intent.business_scope.casefold()
+        members = tuple(name.casefold() for name in intent.business_members)
+        if label != " + ".join(members) and legacy_members(label) != members:
+            return intent.model_copy(update={"business_members": []})
+    parts, _ = named_parts(intent, history, intent.tickers[0])
+    if not parts:
+        return intent.model_copy(update={"business_members": []})
+    return intent.model_copy(update={"business_members": list(parts), "business_scope": " + ".join(parts)})
 
 
 def propose_group_plan(request, context, catalog):
@@ -166,7 +178,7 @@ def propose_group_plan(request, context, catalog):
     intent = ResolvedIntent(
         question=description,
         metric=chinese_metric,
-        business_scope=group,
+        business_scope=group, business_members=list(parts),
         tickers=[ticker],
         fact_years=years,
         formula="current group amount minus prior group amount" if change else None,

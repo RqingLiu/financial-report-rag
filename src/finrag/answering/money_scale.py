@@ -9,9 +9,15 @@ SOURCE = re.compile(
     rf"(?P<amount>{NUMBER})\s+(?P<scale>thousand|million|billion|trillion)\b",
     re.IGNORECASE,
 )
+SCALE_WORD = r"万亿|十亿|千万|百万|亿|万|千"
+SHARED_USD = re.compile(
+    rf"(?<![0-9.,]){NUMBER}\s*(?:{SCALE_WORD})"
+    rf"(?=\s*(?:和|与|及|、|至|到)\s*{NUMBER}\s*(?:{SCALE_WORD})\s*(?:美元|USD))",
+    re.IGNORECASE | re.ASCII,
+)
 TARGET = re.compile(
     rf"(?<![0-9.,])(?P<amount>{NUMBER})(?![0-9]|[.,][0-9])\s*"
-    r"(?P<scale>万亿|十亿|千万|百万|亿|万|千)\s*(?:美元|USD)(?![A-Za-z])",
+    rf"(?P<scale>{SCALE_WORD})\s*(?:美元|USD)(?![A-Za-z])",
     re.IGNORECASE | re.ASCII,
 )
 CITATION = re.compile(r"\[(E[1-9][0-9]*)\]")
@@ -22,6 +28,27 @@ TARGET_SCALE = {"千": 3, "万": 4, "百万": 6, "千万": 7, "亿": 8, "十亿"
 
 def decimal_amount(text):
     return Decimal(text.replace(",", "").replace("−", "-"))
+
+
+def reconcile_operand_scales(sentence, sources, operands):
+    """Require both a cited source and an independent same-filing Data operand."""
+    if not operands:
+        return sentence, []
+    expanded = SHARED_USD.sub(r"\g<0>美元", sentence)
+    revised, changes = recover_money_scale(expanded, sources)
+    if not changes:
+        return sentence, []
+    for change in changes:
+        mention = TARGET.fullmatch(change["original"])
+        number = decimal_amount(mention["amount"])
+        fixed = decimal_amount(change["new_amount"]).scaleb(TARGET_SCALE[mention["scale"]])
+        original = number.scaleb(TARGET_SCALE[mention["scale"]])
+        if not number:
+            return sentence, []
+        precision = abs(fixed / number) * Decimal(1).scaleb(number.as_tuple().exponent) / 2
+        if original in operands or not any(abs(fixed - value) <= precision for value in operands):
+            return sentence, []
+    return revised, changes
 
 
 def recover_money_scale(text, sources):

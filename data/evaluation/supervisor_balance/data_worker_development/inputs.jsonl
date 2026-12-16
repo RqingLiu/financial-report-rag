@@ -1,0 +1,13 @@
+{"dialogue_id": "D41", "as_of": "2026-11-18", "turns": [{"turn_id": "D41.T01", "message": "只看 AMD FY2025 的 10-K。用合并毛利除以合并收入，给我 FY24、FY25 两年的毛利率，以及差了几个百分点。"}]}
+{"dialogue_id": "D42", "as_of": "2026-11-18", "turns": [{"turn_id": "D42.T01", "message": "美光 FY24 相比 FY23，合并净利润改善了多少钱？用十亿美元，亏损别漏掉负号。"}, {"turn_id": "D42.T02", "message": "这回只说常规的净利润同比增长率。上年是亏的话，这个比例还有可比性吗？"}]}
+{"dialogue_id": "D43", "as_of": "2026-11-18", "turns": [{"turn_id": "D43.T01", "message": "把 Amazon 和 Alphabet 的 FY24 合并经营现金流放一起。哪家更高、高多少？都用十亿美元。"}]}
+{"dialogue_id": "D44", "as_of": "2025-02-06", "turns": [{"turn_id": "D44.T01", "message": "以这个信息截止时间为准，只用 AMD 那份 FY24 年报。FY24 期末存货比 FY23 期末多多少？两列和差额都给我。"}]}
+{"dialogue_id": "D45", "as_of": "2026-11-18", "turns": [{"turn_id": "D45.T01", "message": "美光 FY26 期末存货比 FY25 多了多少？再用存货附注核对，增加主要堆在原料、在制品还是成品？"}]}
+{"dialogue_id": "D46", "as_of": "2026-11-18", "turns": [{"turn_id": "D46.T01", "message": "英伟达 FY25 合并收入是多少？另外单独解释，年报说哪些情况会提存货减记？"}]}
+{"dialogue_id": "D47", "as_of": "2026-11-18", "turns": [{"turn_id": "D47.T01", "message": "AMD FY25 合并经营现金流是多少？为什么管理层表里持续经营活动的现金流更少，差出来的是哪一块？"}]}
+{"dialogue_id": "D48", "as_of": "2026-02-05", "turns": [{"turn_id": "D48.T01", "message": "按此刻可公开查到的 SEC 10-K，亚马逊 FY25 合并经营现金流是多少？手里只有前一年也请说清。"}, {"turn_id": "D48.T02", "message": "把信息截至日期改到 2026-02-06。现在能给我 FY25 同一个指标了吗？"}]}
+{"dialogue_id": "D49", "as_of": "2026-11-18", "turns": [{"turn_id": "D49.T01", "message": "Alphabet FY25 的 Google Cloud 净利润呢？如果年报给的是营业利润，把两个口径分清再给我能核实的数字。"}]}
+{"dialogue_id": "D50", "as_of": "2026-11-18", "turns": [{"turn_id": "D50.T01", "message": "只用 NVIDIA FY25 合并现金流量表，我要现金购置固定资产，明确不含无形资产。表里能单列吗？"}]}
+{"dialogue_id": "D51", "as_of": "2026-11-18", "turns": [{"turn_id": "D51.T01", "message": "AMD FY24 按合并经营现金流减现金买的固定资产，代理自由现金流是多少？只取现金，未付的别算进去。"}, {"turn_id": "D51.T02", "message": "按同样的口径和这份年报，换成 FY23 那一列，用十亿美元报一下。"}]}
+{"dialogue_id": "D52", "as_of": "2026-11-18", "turns": [{"turn_id": "D52.T01", "message": "AMD FY25 期末合并存货是多少？另外说说收购 ZT 后，设计业务和制造业务各怎么处理了。"}]}
+{"dialogue_id": "D53", "as_of": "2026-11-18", "turns": [{"turn_id": "D53.T01", "message": "Alphabet 净利润和经营活动带来的现金是两个数，对吗？FY25 年报上，两者为什么不会一样？不用再算自由现金流。"}]}

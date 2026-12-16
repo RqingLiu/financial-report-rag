@@ -27,6 +27,35 @@ CONCEPTS = {
     "InventoryNet": "inventory",
 }
 US_GAAP = re.compile(r"https?://fasb.org/us-gaap/\d{4}(?:-\d{2}-\d{2})?")
+PRODUCTIVE_ASSETS = "PaymentsToAcquireProductiveAssets"
+PPE_PURCHASE_ROW = re.compile(
+    r"(?:purchases of|payments to acquire) property(?:,? plant,?)? and equipment", re.IGNORECASE,
+)
+CASH_FLOW_OPERATING_ROW = re.compile(
+    r"net cash (?:provided by(?: \(used in\))?|used in|from) operating activities", re.IGNORECASE,
+)
+
+
+def investing_ppe_purchase(node):
+    """Confirm the broader tag is the gross PP&E line of a cash-flow statement."""
+    row = next(node.iterancestors("tr"), None)
+    table = next(node.iterancestors("table"), None)
+    if row is None or table is None:
+        return False
+    section, operating_total = None, False
+    for table_row in table.iter("tr"):
+        if next(table_row.iterancestors("table"), None) is not table:
+            continue
+        label = next((text for cell in table_row if cell.tag in {"td", "th"} and (text := text_content(cell))), "")
+        if table_row is row:
+            return bool(operating_total and section == "investing" and PPE_PURCHASE_ROW.fullmatch(label))
+        title = label.rstrip(":").casefold()
+        if title in {"investing activities", "cash flows from investing activities"}:
+            section = "investing"
+        elif title in {"financing activities", "cash flows from financing activities"}:
+            section = "financing"
+        operating_total |= bool(CASH_FLOW_OPERATING_ROW.fullmatch(label))
+    return False
 
 
 class Fact(Contract):
@@ -136,7 +165,7 @@ def comparative_fiscal_ends(numeric_nodes, contexts, fiscal_ends, filing):
     return verified
 
 
-def extract_facts(raw, filing, issuer_filings):
+def extract_facts(raw, filing, issuer_filings, *, allow_productive_assets=False):
     """Extract registered and consecutively dated consolidated annual facts."""
     if not filing.sha256 or digest(raw) != filing.sha256 or filing.form not in {"10-K", "10-K/A"}:
         raise ValueError("financial_source_identity_mismatch")
@@ -167,6 +196,8 @@ def extract_facts(raw, filing, issuer_filings):
     for node in numeric_nodes:
         taxonomy, concept = qualified(node, node.get("name", ""))
         metric = CONCEPTS.get(concept)
+        if allow_productive_assets and concept == PRODUCTIVE_ASSETS and investing_ppe_purchase(node):
+            metric = "cash_ppe"
         context_id = node.get("contextref")
         period = contexts.get(context_id)
         currency = currencies.get(node.get("unitref"))

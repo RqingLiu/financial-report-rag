@@ -29,10 +29,10 @@ def callsite(frame):
 
 
 class Trace:
-    def __init__(self, query_id, inputs, on_event=None):
+    def __init__(self, query_id, inputs, on_event=None, *, run_id=None):
         self.data = {
             "schema_version": 2,
-            "run_id": uuid4().hex,
+            "run_id": run_id or uuid4().hex,
             "query_id": query_id,
             "created_at": datetime.now(UTC).isoformat(),
             "backend": "local_only",

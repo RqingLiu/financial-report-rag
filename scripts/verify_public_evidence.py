@@ -1,12 +1,14 @@
 """Credential-free checks of published evidence arithmetic and first-party Markdown links."""
 
+import csv
 import json
 import re
 from collections import Counter
 from decimal import Decimal
 from hashlib import sha256
+from math import ceil
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +21,41 @@ def load(name):
 
 def close(actual, expected):
     assert abs(actual - expected) < 1e-12, (actual, expected)
+
+
+def verify_direct():
+    panel = json.loads((ROOT / "reports/public/supervisor-direct-17.json").read_text())
+    turns = panel["turns"]
+    assert panel["dimensions"] == ["completeness", "truthfulness", "faithfulness", "relevance", "clarity"]
+    assert [t["turn"] for t in turns] == list(range(1, 18))
+    assert {t["dialogue"] for t in turns} == set(range(1, 12))
+    assert sum(t["checks"] for t in turns) == 19
+    assert not any(t["A"]["strict"] and not t["B"]["strict"] for t in turns)
+    for arm, delivered, overall, counts, resources in (
+        ("A", [78.5, 98.5, 98.5, 89.2, 81.5], [68, 85.3, 85.3, 77.3, 70.7],
+         (10, 4, 2), (44, 175750, 0.41771964, 7.62, 14.09)),
+        ("B", [90.8, 98.5, 98.5, 90.8, 87.7], [78.7, 85.3, 85.3, 78.7, 76],
+         (13, 7, 5), (50, 226512, 0.53654146, 8.61, 20.56)),
+    ):
+        rows = [t[arm] for t in turns]
+        controls = [t[arm] for t in turns if t["route"] == "control"]
+        mixed = [t[arm] for t in turns if t["route"] == "mixed"]
+        assert len(controls) == 2 and all(r["strict"] and not r["points"] for r in controls)
+        assert len(mixed) == 5
+        for t in turns:
+            assert 0 <= t[arm]["correct"] <= t["checks"]
+        assert sum(r["correct"] for r in rows) == 13
+        for only_delivered, expected, n in ((True, delivered, 13), (False, overall, 15)):
+            points = [r["points"] for r in rows if r["points"] and (r["delivered"] or not only_delivered)]
+            assert len(points) == n
+            assert [round(mean(values), 1) for values in zip(*points, strict=True)] == expected
+        dialogues = sum(all(t[arm]["strict"] for t in turns if t["dialogue"] == i) for i in range(1, 12))
+        assert (sum(r["strict"] for r in rows), dialogues, sum(r["strict"] for r in mixed)) == counts
+        seconds = sorted(r["wall"] for r in rows)
+        assert (sum(r["calls"] for r in rows), sum(r["tokens"] for r in rows),
+                round(sum(r["usd"] for r in rows), 8), round(median(seconds), 2),
+                round(seconds[ceil(len(rows) * .95) - 1], 2)) == resources
+    return len(turns)
 
 
 def verify_baseline41():
@@ -343,6 +380,176 @@ def verify_supervisor_report():
     return verified
 
 
+def verify_retired_supervisor(data):
+    """Check arithmetic and denominators. No runtime access or semantic regrading."""
+    cohort = ROOT / "data/evaluation/supervisor_balance/confirmation"
+    rubric = ROOT / "specs/009-answer-evaluation/contracts/whole_answer_rubric.json"
+    config = ROOT / "configs/conversation-memory-evaluation.json"
+    assert data["kind"] == "retired_development_set"
+    history = data["historical_replay"]
+    assert history["independent_eligible"] is False
+    assert 0 <= history["complete_prefixes"] <= history["planned"]
+    for name, path in (
+        ("dataset_manifest_sha256", cohort / "manifest.json"),
+        ("rubric_sha256", rubric),
+        ("config_sha256", config),
+    ):
+        assert sha256(path.read_bytes()).hexdigest() == data["fingerprints"][name]
+    manifest = json.loads((cohort / "manifest.json").read_bytes())
+    for name, signature in manifest["file_sha256"].items():
+        assert sha256((cohort / name).read_bytes()).hexdigest() == signature
+    labels = {
+        t["turn_id"]: t for line in (cohort / "labels.jsonl").read_text().splitlines()
+        for t in json.loads(line)["turns"]
+    }
+    axes = [d["id"] for d in json.loads(rubric.read_bytes())["dimensions"]]
+    assert data["dimensions"] == axes
+    live = {"single", "released", "candidate"}
+    assert set(data["arms"]) == live | {"joined", "grouped-recheck"}
+    for name, arm in data["arms"].items():
+        assert arm["mode"] == ("original_live" if name in live else "development_replay")
+        for signature in ("source_sha256", "snapshots_sha256"):
+            assert re.fullmatch(r"[0-9a-f]{64}", arm[signature])
+        rows, total = arm["turns"], arm["totals"]
+        assert len(rows) == len(labels) and {r["turn"] for r in rows} == labels.keys()
+        times, scores, numeric = [], [], []
+        for row in rows:
+            label = labels[row["turn"]]
+            assert row["stratum"] == label["expected_route"]
+            assert row["support"] in {"partial", "supported", "unsupported", "not_applicable"}
+            assert len(row["numeric"]) == len(label["numeric_checks"])
+            assert set(row["numeric"]) <= {"correct", "wrong", "missing"}
+            numeric.extend(row["numeric"])
+            assert isinstance(row["strict"], bool) and isinstance(row["material_error"], bool)
+            if row["strict"]:
+                assert not row["material_error"] and row["support"] != "unsupported"
+                assert all(status == "correct" for status in row["numeric"])
+            if label["expected_outcome"] in {"answer", "partial_answer"}:
+                assert len(row["scores"]) == len(axes)
+                assert all(type(v) is int and 1 <= v <= 5 for v in row["scores"])
+                scores.append(row["scores"])
+            else:
+                assert row["scores"] is None
+            assert Decimal(row["model_usd"]) >= 0
+            assert set(row["model"]) <= {"plan", "rank", "write", "review", "tool"}
+            volume = row["volume"]
+            assert set(volume) == {"planning_input", "ranked_items", "writer_evidence"}
+            for field, stage in (("planning_input", "plan"), ("ranked_items", "rank"), ("writer_evidence", "write")):
+                count = volume[field]
+                assert type(count) is int and 0 <= count <= row["model"].get(stage, {}).get("tokens", 0)
+                assert (count > 0) == (stage in row["model"])
+            assert row["model"] and all(
+                all(type(stage[k]) is int and stage[k] > 0 for k in ("calls", "tokens")) and stage["seconds"] > 0
+                for stage in row["model"].values()
+            )
+            times.append(sum(stage["seconds"] for stage in row["model"].values()))
+        p95 = sorted(times)[ceil(0.95 * len(times)) - 1]
+        assert total["model_seconds_p50_p95"] == [round(median(times), 4), round(p95, 4)]
+        assert total["rubric"] == [round(mean(values) * 20, 4) for values in zip(*scores, strict=True)]
+        assert total["numeric"] == [numeric.count("correct"), len(numeric)]
+        assert total["strict"] == sum(r["strict"] for r in rows)
+        assert total["strict_with_all_sources"] == sum(r["strict"] and r["support"] == "supported" for r in rows)
+        assert Decimal(total["estimated_model_usd"]) == sum(Decimal(r["model_usd"]) for r in rows)
+        stages = total["model_stage"]
+        assert set(stages) == {s for row in rows for s in row["model"]}
+        for key, stage in stages.items():
+            for field in ("calls", "tokens", "seconds"):
+                value = sum(r["model"][key][field] for r in rows if key in r["model"])
+                assert stage[field] == round(value, 6)
+        for field in ("calls", "tokens"):
+            assert total[f"model_{field}"] == sum(s[field] for s in stages.values())
+    audit = data["delivery_audit"]
+    assert len({t["turn"] for t in audit}) == len(audit) == 6
+    outcomes = {
+        "unknown_need": {"answer_need_mismatch", "ambiguous_shared_gap"},
+        "omitted_need": {"answer_omitted_needs"},
+        "duplicate_need": {"answer_need_mismatch"},
+        "invalid_source": {"answer_invalid_citation"},
+        "no_inline": {"answer_supported_without_citation"},
+        "empty_gap": {"ambiguous_shared_gap", "answer_missing_without_explanation"},
+        "empty_unsupported": {"supported_with_gaps"},
+        "unrelated_statement": {"admitted"},
+    }
+    controls = Counter()
+    for record in audit:
+        assert record["turn"] in labels
+        ids = record["requested"] + record["background"]
+        assert record["requested"] and all(record["paragraphs"])
+        assert set(record["statuses"].values()) <= {"supported", "partial", "missing"}
+        assert sorted(ids) == sorted(record["statuses"]) == sorted(i for group in record["paragraphs"] for i in group)
+        for group in record["paragraphs"]:
+            statuses = {record["statuses"][i] for i in group}
+            assert len(statuses) == 1
+            if len(group) > 1 and "supported" not in statuses:
+                assert statuses == {"partial"} and len(set(group) & set(record["requested"])) == 1
+        assert len(record["cited_ids"]) == len(record["paragraphs"]) and all(record["cited_ids"])
+        for citations in record["cited_ids"]:
+            assert len(citations) == len(set(citations)) and all(re.fullmatch(r"E[1-9]\d*", c) for c in citations)
+        controls.update(record["controls"].keys())
+        assert record["controls"].keys() == outcomes.keys()
+        assert all(value in outcomes[key] for key, value in record["controls"].items())
+    return {"turns_per_arm": len(labels), "arms": len(data["arms"]), "controls": controls.total()}
+
+
+def qualification_rows(rows):
+    """Recompute the delivery-adjusted scores. The frozen grades stay in the CSV."""
+    cohorts = {
+        "development": (("previous", "candidate"), {"answer": 50, "control": 13}, 24),
+        "independent": (("single", "released", "candidate"), {"data": 5, "research": 5, "mixed": 5, "control": 2}, 19),
+        "retired": (("before", "after"), {"data": 4, "research": 3, "mixed": 4, "control": 1}, 14),
+    }
+    assert len(rows) == sum(len(arms) * sum(sizes.values()) for arms, sizes, _ in cohorts.values())
+    panels = {}
+    for cohort, (arms, sizes, targets) in cohorts.items():
+        for arm in arms:
+            group = [r for r in rows if (r["cohort"], r["arm"]) == (cohort, arm)]
+            assert Counter(r["stratum"] for r in group) == sizes
+            binding = {r["id"]: (r["stratum"], int(r["checks"])) for r in group}
+            assert len(binding) == len(group) and panels.setdefault(cohort, binding) == binding
+            assert sum(int(r["checks"]) for r in group) == targets
+            scores = {key: [] for key in sizes if key != "control"}
+            for r in group:
+                correct, checks = int(r["correct"]), int(r["checks"])
+                assert 0 <= correct <= checks and r["strict"] in {"0", "1"}
+                assert r["strict"] == "0" or correct == checks
+                assert int(r["tokens"]) >= 0 and 0 < float(r["seconds"]) < float("inf")
+                assert Decimal(r["usd"]).is_finite() and Decimal(r["usd"]) >= 0
+                if r["stratum"] == "control":
+                    assert not r["grades"] and not checks
+                    continue
+                grades = r["grades"]
+                if r["outcome"] not in ("answered", "partial_answer"):
+                    assert not correct and r["strict"] == "0"
+                    grades = "00000"
+                assert re.fullmatch("[1-5]{5}|00000", grades)
+                scores[r["stratum"]].append(list(map(int, grades)))
+            dimensions = [
+                mean(mean(row[i] for row in group_scores) for group_scores in scores.values()) * 20
+                for i in range(5)
+            ]
+            elapsed = sorted(float(r["seconds"]) for r in group)
+            assert cohort != "retired" or all(
+                panels["independent"].get(k) == v for k, v in binding.items()
+            )
+            yield " | ".join([
+                cohort, arm, f"{sum(int(r['strict']) for r in group)}/{len(group)}",
+                f"{sum(int(r['correct']) for r in group)}/{targets}",
+                *(f"{n:.2f}" for n in dimensions),
+                f"{sum(int(r['tokens']) for r in group):,}",
+                f"{median(elapsed):.3f} / {elapsed[ceil(len(group) * 0.95) - 1]:.3f}",
+                f"{sum(Decimal(r['usd']) for r in group):.8f}",
+            ])
+
+
+def verify_qualification():
+    with (ROOT / "reports/public/supervisor-qualification.csv").open() as source:
+        lines = list(qualification_rows(list(csv.DictReader(source))))
+    report = (ROOT / "docs/evaluation.md").read_text().splitlines()
+    for line in lines:
+        assert f"| {line} |" in report, line
+    return len(lines)
+
+
 def main():
     checked = 0
     for name in ("context", "rerank"):
@@ -416,9 +623,14 @@ def main():
                 "experiment_arms_recomputed": checked,
                 "local_doc_links": links,
                 "demo_citations_resolve": True,
+                "direct_pairs": verify_direct(),
                 "baseline_cases_recomputed": verify_baseline41(),
                 "conversation_cases_recomputed": verify_conversation_reports(),
+                "qualification_arms": verify_qualification(),
                 "supervisor_attempts_recomputed": verify_supervisor_report(),
+                "retired_supervisor": verify_retired_supervisor(json.loads(
+                    (ROOT / "reports/public/supervisor-development-17.json").read_bytes()
+                )),
             }
         )
     )

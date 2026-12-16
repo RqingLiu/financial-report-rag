@@ -141,6 +141,7 @@ def select_reranked(
     min_grade=1,
     ungraded_ids=frozenset(),
     recovered_id=None,
+    comparison_recovery=False,
 ):
     original_order = {h.chunk.id: i for i, h in enumerate(hits)}
     remaining = []
@@ -219,9 +220,8 @@ def select_reranked(
                 need_counts[n] += 1
         for span in spans:
             sources.setdefault(span["block_id"], []).append((span["start"], span["end"]))
-        admission = {"selection_method": (
-            "intact_source_after_invalid_rerank_range" if parent.chunk.id == recovered_id else "coarse_budget_fallback"
-        )}
+        recovery = "verified_comparison_source" if comparison_recovery else "intact_source_after_invalid_rerank_range"
+        admission = {"selection_method": recovery if parent.chunk.id == recovered_id else "coarse_budget_fallback"}
         if priority_scores is not None:
             admission = {"priority_score": priority_scores[parent.chunk.id]}
         elif grade is not None:

@@ -59,7 +59,7 @@ Split information needs by company, period and topic, and list dependencies, evi
 - **In scope**: Understanding/clarification, constrained rewriting, bounded decomposition, plan output, existing evidence retrieval, gap/budget recording, reuse of feature 002's online need-level generation contract, and incremental evaluation.
 - **Out of scope**: Financial fact store, deterministic calculation/forecasting/valuation tools, UI and multiple agents. Reuse 002's model adapter rather than adding a service. Plans may describe these needs; execution may use only available capabilities.
 - **Existing behavior to preserve**: CLI/evidence packages, basic filters, fixed term expansion, source locations, frozen configurations and data. The new path remains optional and does not replace the original default before acceptance.
-- **Sources**: [Notion v0.9 sections 5.4, 1.1, 5.3, 7.1](https://app.notion.com/p/Agent-3f6fda5b0ede808b9b60cee10e298cee), read 2026-10-25; [README sections 5, 8, 10 at that time](../../README.md).
+- **Sources**: Notion v0.9 sections 5.4, 1.1, 5.3, 7.1, read 2026-10-25; [README sections 5, 8, 10 at that time](../../README.md).
 
 ## Requirements
 

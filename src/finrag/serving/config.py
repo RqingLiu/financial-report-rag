@@ -1,17 +1,23 @@
+from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from finrag.agent.planner import Contract, PipelineConfig
 from finrag.agent.policy import RunPolicy
 
 
 class ServingConfig(Contract):
+    # Set only by the trusted local server launcher. Profiles and request JSON cannot raise it.
+    _browser_chat: Literal["deepseek", "terra"] = PrivateAttr(default="deepseek")
+    _browser_account: str | None = PrivateAttr(default=None)
+    _browser_limit: Decimal | None = PrivateAttr(default=None)
     run_policy: RunPolicy = Field(default_factory=RunPolicy)
     engine: Literal["langgraph", "sequential"] = "langgraph"
     pipeline: PipelineConfig = Field(default_factory=lambda: PipelineConfig(fts_weight=0))
     namespace: str = Field(default="finrag_live_ready", pattern=r"^finrag_live(?:_[a-z0-9]+)?$")
     vector_search: Literal["exact", "hnsw", "ivfflat"] = "hnsw"
+    financial_facts_version: Literal["annual-facts-v2", "annual-facts-v3"] = "annual-facts-v2"
     hnsw_ef_search: int = Field(default=100, ge=20, le=1000)
     ann_max_scan: int = Field(default=20000, ge=100, le=1000000)
     ivf_probes: int = Field(default=10, ge=1, le=1000)
@@ -41,6 +47,7 @@ class ServingConfig(Contract):
     verified_segment_attribution: bool = False
     verified_customer_disclosure: bool = False
     compact_answer_payload: bool = False
+    claim_delivery: bool = Field(default=False, exclude_if=lambda value: not value)
     conversation_focus: bool = False
     segment_routing: bool = False
     presentation_reuse: bool = False

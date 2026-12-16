@@ -269,7 +269,7 @@ def another_issuer(record, ticker):
 
 def later_correction(record, *, after, turn, ticker):
     return (
-        record.conversation_id == turn.conversation_id and record.status == "completed"
+        record.conversation_id == turn.conversation_id and record.eligible_for_context
         and after < record.sequence < turn.sequence
         and CORRECTION.search(record.input.raw_message) is not None
         and not another_issuer(record, ticker)
@@ -278,20 +278,20 @@ def later_correction(record, *, after, turn, ticker):
 
 def resolve_history(
     turn, recent, need, *, summary: Callable | None = None, older: Callable | None = None,
-    available_summary_tokens=600,
+    available_summary_tokens=600, verified_reference=False,
 ):
     """Consult old history only for an unresolved reference to a prior discussion."""
     if need is None:
         return HistoryDecision(route="window", reason="no_older_history_needed")
     recent_anchor = next((t for t in recent if (
         t.id == need.recent_anchor_id and t.conversation_id == turn.conversation_id
-        and t.status == "completed" and t.sequence < turn.sequence and not another_issuer(t, need.ticker)
+        and t.eligible_for_context and t.sequence < turn.sequence and not another_issuer(t, need.ticker)
     )), None)
     if recent_anchor:
         if any(later_correction(t, after=recent_anchor.sequence, turn=turn, ticker=need.ticker) for t in recent):
             return HistoryDecision(route="clarify", reason="possible_newer_correction")
         return HistoryDecision(route="window", reason="recent_anchor_available", anchor_id=need.recent_anchor_id)
-    if not OLD_REFERENCE.search(turn.input.raw_message):
+    if not verified_reference and not OLD_REFERENCE.search(turn.input.raw_message):
         return HistoryDecision(route="clarify", reason="missing_scope_without_old_reference")
     if summary is None or older is None or len(recent) < WINDOW or available_summary_tokens <= 0:
         return HistoryDecision(route="clarify", reason="no_eligible_older_memory")
@@ -314,7 +314,7 @@ def resolve_history(
         return HistoryDecision(**result, reason="older_history_unavailable")
     by_id = {
         t.id: t for t in history
-        if t.conversation_id == turn.conversation_id and t.status == "completed" and t.sequence < boundary
+        if t.conversation_id == turn.conversation_id and t.eligible_for_context and t.sequence < boundary
     }
     accepted = {}
     for a in anchors:

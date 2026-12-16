@@ -52,6 +52,17 @@ class CompactGrade(Contract):
     n: list[str] = Field(max_length=16)
     l: list[tuple[StrictInt, StrictInt]] = Field(max_length=32)
 
+    @field_validator("l", mode="before")
+    @classmethod
+    def singleton_lines(cls, lines):
+        """A single explicit line denotes [n, n]. Keep strict type and source bounds."""
+        if not isinstance(lines, list):
+            return lines
+        return [
+            [row[0], row[0]] if isinstance(row, list) and len(row) == 1 and type(row[0]) is int else row
+            for row in lines
+        ]
+
 
 class Grade(CompactGrade):
     r: str = Field(max_length=120)

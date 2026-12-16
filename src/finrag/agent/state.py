@@ -5,9 +5,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Annotated, Any, Literal, TypedDict
 
-from pydantic import Field, field_serializer, model_serializer, model_validator
+from pydantic import (
+    AfterValidator,
+    Field,
+    StringConstraints,
+    field_serializer,
+    model_serializer,
+    model_validator,
+)
 
 from finrag.agent.planner import ConfirmedContext, Contract, Plan, Request
 from finrag.core.models import Hit
@@ -79,6 +86,7 @@ class RunContext:
     conversation_baselines: BaselineSelection | None = None
     explanation_only: bool = False
     supervisor_resolution: Any = None
+    comparison_sources: ComparisonSources | None = None
     catalog: Any = None
     retriever: Any = None
     transitions: list[dict] = field(default_factory=list)
@@ -172,10 +180,33 @@ class PresentationCitation(Contract):
     spans: list[PresentationSpan] = Field(min_length=1, max_length=32)
 
 
+@dataclass(frozen=True)
+class ComparisonSources:
+    """Request-local, server-validated citations. No previous answer text."""
+
+    as_of: date
+    citations: tuple[PresentationCitation, ...]
+
+
+MAX_PRESENTATION_ITEMS = 24
+
+
 class PresentationSnapshot(Contract):
     as_of: date
-    statements: list[str] = Field(min_length=1, max_length=24)
-    citations: dict[str, PresentationCitation] = Field(min_length=1, max_length=12)
+    statements: list[str] = Field(min_length=1, max_length=MAX_PRESENTATION_ITEMS)
+    citations: dict[str, PresentationCitation] = Field(min_length=1, max_length=MAX_PRESENTATION_ITEMS)
+
+
+def _distinct_members(items: list[str]) -> list[str]:
+    if len(items) == 1 or len({name.casefold() for name in items}) != len(items) or len(" + ".join(items)) > 200:
+        raise ValueError("invalid_business_members")
+    return items
+
+
+BusinessMembers = Annotated[
+    list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]],
+    Field(max_length=4), AfterValidator(_distinct_members),
+]
 
 
 class ComparisonBasis(Contract):
@@ -184,10 +215,17 @@ class ComparisonBasis(Contract):
     ticker: str = Field(min_length=1, max_length=32)
     metric: str = Field(min_length=1, max_length=200)
     business_scope: str = Field(min_length=1, max_length=200)
+    business_members: BusinessMembers = Field(default_factory=list, exclude_if=lambda x: not x)
     base_fiscal_year: int = Field(ge=1900, le=9999)
     presentation: Literal["reported", "restated"]
     source_document_id: str | None = Field(default=None, max_length=128)
     unit: str | None = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def consistent_group(self):
+        if self.business_members and self.business_scope != " + ".join(self.business_members):
+            raise ValueError("comparison_group_mismatch")
+        return self
 
 
 class ComparisonPatch(Contract):
@@ -261,6 +299,7 @@ class Conversation(Contract):
     default_as_of: date
     scope: ConfirmedContext = Field(default_factory=ConfirmedContext)
     scope_sources: dict[str, str] = Field(default_factory=dict)
+    peer_turn_id: str | None = Field(default=None, min_length=1, max_length=64, exclude_if=lambda v: v is None)
     comparison_baseline: SavedComparison | None = None
     baseline_registry: BaselineRegistry | None = None
     summary: str = Field(default="", max_length=24000)
@@ -301,18 +340,54 @@ class ResolvedIntent(Contract):
     fact_years: list[int] = Field(default_factory=list, max_length=20)
     metric: str | None = Field(default=None, max_length=200)
     business_scope: str | None = Field(default=None, max_length=200)
+    business_members: BusinessMembers = Field(default_factory=list, exclude_if=lambda x: not x)
     formula: str | None = Field(default=None, max_length=500)
     unit: str | None = Field(default=None, max_length=64)
     history_source_turn_ids: list[str] = Field(default_factory=list, max_length=2)
     comparison_source_turn_id: str | None = Field(default=None, max_length=64)
+    # Only needs asking for the first change within an annual period.
+    onset_measures: dict[str, Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]] = Field(
+        default_factory=dict, max_length=16, exclude_if=lambda x: not x,
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def remove_redundant_single_member(cls, value):
+        """A repeated single scope adds no information. Never merge different names."""
+        if isinstance(value, dict):
+            scope, members = value.get("business_scope"), value.get("business_members")
+            if (isinstance(scope, str) and scope.strip() and isinstance(members, list)
+                    and len(members) == 1 and isinstance(members[0], str)
+                    and scope.strip().casefold() == members[0].strip().casefold()):
+                return {**value, "business_members": []}
+        return value
+
+
+class RankedIssuer(Contract):
+    ticker: str = Field(min_length=1, max_length=32)
+    year: int = Field(ge=1900, le=9999)
+    document_id: str = Field(min_length=1, max_length=128)
+    document_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class PeerOrder(Contract):
+    """Observed result for resolving references, never a substitute for a financial fact."""
+    metric: str = Field(min_length=1, max_length=64)
+    higher: RankedIssuer
+    lower: RankedIssuer
+    explained_issuer: str | None = Field(default=None, exclude_if=lambda x: x is None)
 
 
 class TurnResult(Contract):
+    peer_order: PeerOrder | None = None
     outcome: Outcome
     answer: str = Field(default="", max_length=64000)
     resolved_question: str = Field(default="", max_length=16000)
     search_queries: list[str] = Field(default_factory=list, max_length=192)
     resolved_intent: ResolvedIntent | None = None
+    comparison_document_hash: str | None = Field(
+        default=None, pattern=r"^[a-f0-9]{64}$", exclude_if=lambda v: v is None,
+    )
     comparison_definition: ComparisonBasis | None = None
     baseline_mutation: BaselineMutation | None = None
     layered_memory: bool = False
@@ -342,6 +417,8 @@ class TurnResult(Contract):
     @model_serializer(mode="wrap")
     def serialize_baseline_operation(self, serialize):
         data = serialize(self)
+        if self.peer_order is None:
+            data.pop("peer_order", None)
         if self.baseline_mutation is None:
             data.pop("baseline_mutation", None)
         if not self.layered_memory:
@@ -349,6 +426,12 @@ class TurnResult(Contract):
         if self.disclosure_as_of is None:
             data.pop("disclosure_as_of", None)
         return data
+
+
+# Also used by the PostgreSQL query before applying the history window.
+CONTEXT_OUTCOMES = (
+    Outcome.ANSWERED, Outcome.PARTIAL, Outcome.RETRIEVED, Outcome.CLARIFY, Outcome.INSUFFICIENT,
+)
 
 
 class ConversationTurn(Contract):
@@ -360,3 +443,42 @@ class ConversationTurn(Contract):
     started_at: str
     ended_at: str | None = None
     result: TurnResult | None = None
+
+    @property
+    def can_update_context(self) -> bool:
+        """Allow committed setup messages and valid responses, including evidence limits."""
+        return self.status == "completed" and (
+            self.result is None
+            or (self.result.outcome in CONTEXT_OUTCOMES and not self.result.error_code)
+        )
+
+    @property
+    def eligible_for_context(self) -> bool:
+        """A plain user question can survive a failed execution, never a rolled-back edit."""
+        if self.can_update_context:
+            return True
+        request = self.input
+        return (
+            self.status == "completed" and self.result is not None
+            and self.result.outcome != Outcome.CANCELLED
+            and request.interaction == "message" and not request.clarification_id
+            and request.comparison_patch is None
+            and not request.scope_patch.set.model_fields_set and not request.scope_patch.clear
+        )
+
+    def context_view(self) -> ConversationTurn:
+        """Project a visible message without exposing a failed answer to workers."""
+        if not self.eligible_for_context:
+            raise ValueError("ineligible_history_turn")
+        if self.can_update_context:
+            return self
+        result = self.result
+        # A partial result can identify a user-defined formula for recomputation.
+        # Never transfer its amounts, evidence, presentation or confirmed state.
+        view = TurnResult(outcome=result.outcome, error_code=result.error_code)
+        if result.outcome == Outcome.PARTIAL:
+            view.prompt_id = result.prompt_id
+            view.resolved_intent = result.resolved_intent
+            view.report_document_ids = result.report_document_ids
+            view.disclosure_as_of = result.disclosure_as_of
+        return self.model_copy(update={"result": view})

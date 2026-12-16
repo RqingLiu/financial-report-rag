@@ -34,8 +34,11 @@ def execute(
     conversation_baselines=None,
     explanation_only=False,
     supervisor_resolution=None,
+    comparison_sources=None,
     finalize=True,
 ):
+    if comparison_sources and (not supervisor_resolution or explanation_only):
+        raise ValueError("comparison_requires_supervisor_research")
     if explanation_only and prepared_plan is None and supervisor_resolution is None:
         raise ValueError("explanation_requires_trusted_plan")
     if config.engine == "sequential":
@@ -102,6 +105,7 @@ def execute(
         raise ValueError("supervisor_resolution_requires_conversation_context")
     ctx.prepared_plan = prepared_plan
     ctx.supervisor_resolution = supervisor_resolution
+    ctx.comparison_sources = comparison_sources
     ctx.conversation_planning = conversation_planning
     ctx.conversation_cutoff = cutoff
     ctx.conversation_history = conversation_history

@@ -1,0 +1,21 @@
+{
+  "version": "supervisor-generalization-v1",
+  "include_frozen_controls": false,
+  "file_sha256": {
+    "inputs.jsonl": "d1029e62f66e84f1623e372a3674a9585566e2dfa0b9079bfc4c4e9be8e1d477",
+    "labels.jsonl": "29fffe59080ebaaef6a346f3a929aed06c5e40d05ba77c708a14577330d3b9d2",
+    "source_catalog.jsonl": "c30640808728b9a14731f6f2059e3f2968d7d802f498d80bb97fb95e5eca0e71"
+  },
+  "review_status": "source_checked_pending_independent_review",
+  "rubric_sha256": "a4b76a2baf231dfad0a9d56a1227dd825d0ff623af2623c4c5cc827ad2c6b23c",
+  "base_dataset_manifest_sha256": "d82bfd3f02e791f9c0168c056019056747a8f5c4ef70425b42c088afa04232bf",
+  "origin": "Sealed after development on the replication panel. Source-backed examples from published 10-K filings.",
+  "prior_suite_sha256": {
+    "acceptance_extension": "be19689dc1eaa605db21504aac5b2df13f9f78cc8c02a1f7d0d1bfac63c7dd5b",
+    "data_worker_development": "34c8cef8cb672c91c1e8c183231ecb141c4c9756bf03bb8a965cf957f30005c2",
+    "confirmation": "eeaacc2dee25138d4bc0900c19a6e50340afe0432b3d2e6ec46652e8a3e38a7f",
+    "crosscheck": "d2117e89273fe40c14b57262b52148dd98a2bf6432178c71827994f15a94a5d4",
+    "transfer": "08f83c36f2f089c5d8c87b6225659acef629956401a62133b8436a55253aa375",
+    "replication": "68953a68a49aef2fbd912d9734409c21a3c71981d5f3ae204a1ec8a30d6d8bcf"
+  }
+}

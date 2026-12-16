@@ -177,12 +177,15 @@ def verified_revenue_growth(data, context, catalog, read_blocks, store=None):
     label = business_label(scope)
     metric_aliases = {label, *(name for name, translated in BUSINESS_TRANSLATIONS.items() if translated == label)}
 
-    def is_revenue(metric):
-        metric = metric.strip()
-        if revenue_metric.fullmatch(metric):
-            return True
-        return any(revenue_metric.fullmatch(metric[len(alias):].strip())
-                   for alias in metric_aliases if alias and metric.casefold().startswith(alias.casefold()))
+    def matches_metric(metric, *, allow_growth=False):
+        # The scope may be repeated as a prefix in either language.
+        metric = (metric or "").strip()
+        names = [metric] + [
+            metric[len(alias):].strip() for alias in metric_aliases
+            if alias and metric.casefold().startswith(alias.casefold())
+        ]
+        return any(revenue_metric.fullmatch(name) or (allow_growth and GROWTH_METRIC.fullmatch(name))
+                   for name in names)
 
     if (
         len(tickers) != 1
@@ -194,9 +197,8 @@ def verified_revenue_growth(data, context, catalog, read_blocks, store=None):
         or set(focus.fact_years) != set(years)
         or not label
         or business_label(focus.business_scope or "").casefold() != label.casefold()
-        or not is_revenue(focus.metric or "")
-        or not (GROWTH_METRIC.fullmatch((intent.get("metric") or "").strip())
-                or is_revenue(intent.get("metric") or ""))
+        or not matches_metric(focus.metric)
+        or not matches_metric(intent.get("metric"), allow_growth=True)
         or context.latest_focus_turn_id not in intent.get("history_source_turn_ids", [])
         or intent.get("comparison_source_turn_id")
         or context.pending_clarification
@@ -209,6 +211,10 @@ def verified_revenue_growth(data, context, catalog, read_blocks, store=None):
     quantitative = [
         n["id"] for n in needs if n["id"] not in cause and GROWTH_NEED.search(n["description"])
     ]
+    # A projection may retain a search hint about drivers as its only need.
+    # The complete, single-purpose user request and bound metric take precedence.
+    if len(needs) == 1 and (needs[0].get("source_quote") or "").strip() == question:
+        quantitative, cause = [needs[0]["id"]], []
     if len(quantitative) != 1 or len(quantitative) + len(cause) != len(needs):
         return None
     prior = next((turn.question for turn in context.recent_users if turn.turn_id == context.latest_focus_turn_id), "")

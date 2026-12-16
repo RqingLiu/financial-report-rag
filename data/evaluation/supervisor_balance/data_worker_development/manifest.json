@@ -1,0 +1,12 @@
+{
+  "version": "supervisor-data-worker-development-v1",
+  "include_frozen_controls": false,
+  "review_status": "source_checked_development_only",
+  "origin": "Authored from local SEC 10-K filing passages",
+  "rubric_sha256": "a4b76a2baf231dfad0a9d56a1227dd825d0ff623af2623c4c5cc827ad2c6b23c",
+  "file_sha256": {
+    "inputs.jsonl": "0e327dfa853ba4793894e8e2f6b8e5da6313781495d4486b7a623641047f1d1b",
+    "labels.jsonl": "52c997fb791d9f3b84555fd66860bf58e15950d54d9b06c1888460faeaf385aa",
+    "source_catalog.jsonl": "792138a4ec5804c386d7171d12b571450dc1b3db277c96574c776e4ddbad7a5e"
+  }
+}

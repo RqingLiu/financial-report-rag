@@ -275,3 +275,197 @@ def test_objective_compiler_allocates_alternatives_without_exceeding_sql():
         len(prepare_searches(revised, cat, cfg)) == len(prepare_searches(original, cat, cfg)) == 4
     )
     assert revised.tasks[0].dense_queries == ["net sales statement", "total revenue row"]
+
+
+def test_liveness_and_readiness_do_not_call_models_or_leak_failures(monkeypatch):
+    from contextlib import contextmanager
+
+    from finrag.serving import readiness
+
+    @contextmanager
+    def stub(config, *, models):
+        assert models is False
+        yield object(), None, None, None
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("private failure / password")
+
+    monkeypatch.setattr(readiness, "resources", stub)
+    monkeypatch.setattr(readiness, "credentials_configured", lambda provider: True)
+    monkeypatch.setattr(readiness, "check_budget", lambda _: True)
+    monkeypatch.setattr(readiness, "check_index", lambda _, financial: {"published_index": True})
+    with TestClient(create_app(ServingConfig())) as client:
+        assert client.get("/readyz").status_code == 200
+        monkeypatch.setattr(readiness, "check_budget", fail)
+        monkeypatch.setattr(readiness, "resources", fail)
+        monkeypatch.setattr(readiness, "credentials_configured", fail)
+        assert client.get("/livez").json() == {"status": "alive"}
+        response = client.get("/readyz")
+        assert response.status_code == 503 and "private failure" not in response.text
+        assert response.json()["checks"] == {
+            "graph": True, "credentials_configured": False, "request_headroom": False,
+            "publication_store": False,
+        }
+
+
+def test_readiness_charges_nothing_and_keeps_reservations(tmp_path, monkeypatch):
+    from finrag.providers.llm import Budget
+    from finrag.serving import readiness
+
+    monkeypatch.setattr(readiness, "ROOT", tmp_path)
+    ledger = tmp_path / "data/cache/baseline/budget.jsonl"
+    cfg = ServingConfig(stop_usd=1)
+    assert not readiness.check_budget(cfg)
+    assert not ledger.exists()
+    budget = Budget(ledger, stop_usd=1)
+    monkeypatch.setattr(readiness, "shared_budget", lambda _: budget)
+    budget.reserve(".80", "test", "offline")
+    assert readiness.check_budget(cfg)
+    budget.reserve(".06", "test", "offline")
+    snapshot = ledger.read_bytes()
+    assert not readiness.check_budget(cfg)
+    assert ledger.read_bytes() == snapshot
+
+
+def test_explicit_browser_authorization_is_separate_from_profiles_and_jobs(tmp_path, monkeypatch):
+    from decimal import Decimal
+
+    from finrag.serving import resources as serving
+
+    monkeypatch.setattr(serving, "ROOT", tmp_path)
+    profile = ServingConfig(stop_usd=4)
+    variable = "FINRAG_SERVING_PROJECT_LIMIT_USD"
+    monkeypatch.delenv(variable, raising=False)
+    assert serving.shared_budget(serving.browser_config(profile)).stop == 4
+    (tmp_path / ".env").write_text(variable + "=9.50\n")
+    local = serving.browser_config(profile)
+    assert local.model_dump() == profile.model_dump()
+    assert local.run_policy.max_request_usd == Decimal(".15")
+    assert serving.shared_budget(local).stop == Decimal("9.50")
+    assert serving.shared_budget(profile).stop == 4
+    for invalid in ["", "NaN", "Infinity", "-4", "wrong"]:
+        monkeypatch.setenv(variable, invalid)
+        with pytest.raises(ValueError, match="invalid_browser_limit"):
+            serving.browser_config(profile)
+
+
+def test_read_only_snapshot_bounded_lock_retry(tmp_path, monkeypatch):
+    import fcntl
+
+    path = tmp_path / "ledger"
+    path.touch()
+    budget = Budget(path)
+    with path.open("a") as writer:
+        fcntl.flock(writer, fcntl.LOCK_EX)
+        with pytest.raises(BlockingIOError):
+            budget.snapshot(read_only=True)
+        monkeypatch.setattr("finrag.providers.llm.time.sleep", lambda _: fcntl.flock(writer, fcntl.LOCK_UN))
+        assert Decimal(budget.snapshot(read_only=True)["known_peak_list_cost_usd"]) == 0
+    assert not path.read_bytes()
+
+
+def test_account_budgets_track_historical_spend_holds_and_batch_caps(tmp_path):
+    from finrag.providers.llm import BudgetExceeded, budget_scope
+
+    path = tmp_path / "ledger"
+    legacy = Budget(path)
+    legacy.reserve(".2", "deepseek", "pending")
+    legacy.settle(legacy.reserve(".3", "openai", "test"), ".25", {})
+    legacy.settle(legacy.reserve(".1", "voyage", "test"), ".05", {})
+    first = Budget(path, "1", account="deepseek")
+    second = Budget(path, "1", account="openai")
+    assert Decimal(first.snapshot()["unresolved_reserved_usd"]) == Decimal(".2")
+    assert Decimal(second.snapshot()["known_peak_list_cost_usd"]) == Decimal(".25")
+    with pytest.raises(ProviderFailure, match="provider_budget_mismatch"):
+        first.reserve(".1", "openai", "test")
+    with budget_scope("trial", ".5"):
+        second.settle(second.reserve(".3", "voyage", "test"), ".2", {})
+        with pytest.raises(BudgetExceeded):
+            first.reserve(".4", "deepseek", "test")
+    assert Decimal(first.snapshot()["known_peak_list_cost_usd"]) == Decimal(".05")
+    assert Decimal(second.snapshot()["known_peak_list_cost_usd"]) == Decimal(".45")
+    assert Decimal(legacy.snapshot()["known_peak_list_cost_usd"]) == Decimal(".50")
+    with pytest.raises(BudgetExceeded):
+        second.reserve(".6", "openai", "test")
+    first.reserve(".6", "deepseek", "test")
+    with pytest.raises(BudgetExceeded):
+        first.reserve(".2", "deepseek", "test")
+
+
+def test_browser_rejects_ambiguous_account_selection(tmp_path, monkeypatch):
+    from finrag.serving import resources as serving
+
+    monkeypatch.setattr(serving, "ROOT", tmp_path)
+    monkeypatch.delenv("FINRAG_SERVING_PROJECT_LIMIT_USD", raising=False)
+    monkeypatch.setenv("FINRAG_SERVING_DEEPSEEK_LIMIT_USD", "9")
+    local = serving.browser_config(ServingConfig())
+    assert serving.shared_budget(local).account == "deepseek"
+    assert serving.shared_budget(local).stop == 9
+    monkeypatch.setenv("FINRAG_SERVING_PROJECT_LIMIT_USD", "2")
+    with pytest.raises(ValueError, match="conflicting_browser_limits"):
+        serving.browser_config(ServingConfig())
+
+
+@pytest.mark.parametrize("change", ["empty", "malformed", "duplicate", "duplicate_accession", "no_hash", "missing"])
+def test_release_manifest_requires_distinct_verifiable_inputs(tmp_path, change):
+    from finrag.serving.errors import ServingError
+    from finrag.serving.publication_audit import expected_filings
+
+    row = {
+        "id": "report", "ticker": "TEST", "cik": 1, "fiscal_year": 2025, "form": "10-K",
+        "accession": "accession", "period_end": "2025-12-31", "filed_at": "2026-01-11",
+        "source_url": "https://example.test", "sha256": "f" * 64,
+    }
+    first, second = tmp_path / "release.jsonl", tmp_path / "extension.jsonl"
+    first.write_text(json.dumps(row))
+    if change != "missing":
+        second.write_text({
+            "empty": "",
+            "malformed": "{",
+            "duplicate": json.dumps({**row, "accession": "other"}),
+            "duplicate_accession": json.dumps({**row, "id": "other"}),
+            "no_hash": json.dumps({**row, "id": "other", "accession": "other", "sha256": None}),
+        }[change])
+    with pytest.raises(ServingError):
+        expected_filings([first, second])
+
+
+def test_default_demo_runs_b_with_a_separate_account(monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    import uvicorn
+
+    from finrag.serving import cli, resources
+
+    monkeypatch.setattr(resources, "ROOT", tmp_path)
+    monkeypatch.delenv("FINRAG_SERVING_PROJECT_LIMIT_USD", raising=False)
+    monkeypatch.setenv("FINRAG_SERVING_OPENAI_LIMIT_USD", "3")
+    monkeypatch.setenv("FINRAG_SERVING_DEEPSEEK_LIMIT_USD", "1")
+    monkeypatch.setenv("OPENAI_API_KEY", "mock")
+    monkeypatch.setattr(cli, "settings", lambda: SimpleNamespace(
+        database_url=SimpleNamespace(get_secret_value=lambda: "unused")))
+    monkeypatch.setattr(sys, "argv", ["fr-rag-serve", "serve"])
+    seen = {}
+
+    def inspect(app, **kwargs):
+        assert kwargs["host"] == "127.0.0.1"
+        seen.update(TestClient(app).get("/conversations/config").json())
+
+    monkeypatch.setattr(uvicorn, "run", inspect)
+    cli.main()
+    assert seen["paid_calls_enabled"]
+    assert seen["workflow"] == {"architecture": "supervisor", "synthesis": "direct", "memory": "window",
+                                    "planning": "bounded", "chat": "terra"}
+    config = resources.browser_config(ServingConfig(), direct=True)
+    assert config._browser_limit == 3 and config._browser_account == "openai"
+    assert resources._chat_settings(config._browser_chat)[0].model == "gpt-5.6-terra"
+    assert resources.browser_config(ServingConfig())._browser_chat == "deepseek"
+
+
+def test_direct_trace_code_references():
+    from finrag.serving.code_view import code_view
+
+    for stage in ("understand", "assign", "resolve_scope", "verify_selection", "supervisor_review",
+                  "financial_data", "financial_research", "supervisor", "supervisor_synthesis", "financial_join"):
+        assert code_view(stage)["snippets"]

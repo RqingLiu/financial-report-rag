@@ -1,7 +1,11 @@
 # Results
 
-- [public/](public/README.md): compact sanitized experiment conditions, results and validation receipts for GitHub.
-- `current/` (local, ignored): recent comparisons and compact saved answer/evidence records for human review.
-- `test_release.json`: small frozen v1 provenance marker still hash-checked by the compound dataset validator; it does not configure serving.
+[Supervisor B](public/supervisor-direct-17.json) · [Decision, scoring rules and remaining gaps](../docs/evaluation.md)
 
-The entire archive and retired research programs were removed by request. There is no restore command or hidden dependency on them. Historical scores remain records of the conditions under which they were measured; rerunning those retired experiments is not a current supported command. Current checks use `python scripts/verify_public_evidence.py`; current data/run/answer evaluation uses `python -m finrag.evaluation --help`.
+[Public evidence](public/README.md) includes sanitized scores, experiment settings and validation receipts. Check them with `python scripts/verify_public_evidence.py`.
+
+The ignored `current/` directory holds the earliest baseline, 41-question playback traces, compact conversational results and recent Supervisor reviews. Its local README lists the retained files. Obsolete private jobs and caches were removed. Some historical comparisons can only be reviewed through their summaries.
+
+`test_release.json` records frozen dataset provenance. The compound dataset validator checks its hash.
+
+Use `python -m finrag.evaluation --help` for current runs and scoring.

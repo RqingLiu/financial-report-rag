@@ -144,3 +144,19 @@ def test_compound_request_or_changed_history_do_not_read_tables():
     data["inputs"]["original_question"] = "Was revenue growth accelerating?"
     context.latest_focus.business_scope = "Consumer"
     assert verified_revenue_growth(data, context, catalog, unexpected) is None
+
+
+@pytest.mark.parametrize("language", ["English", "中文"])
+def test_growth_projection_preserves_full_user_objective_after_pruning(language):
+    data, context, catalog, read = request()
+    q = "Was revenue growth accelerating?" if language == "English" else "同比增长率在加快吗？"
+    data["inputs"]["original_question"] = q
+    data["plan"]["needs"] = [{"id": "annual", "description": "Management's growth drivers", "source_quote": q}]
+    data["conversation_resolution"]["intent"]["metric"] = "commercial revenue growth"
+    result = verified_revenue_growth(data, context, catalog, read)
+    assert "30.00%" in result["answer"] and "20.00%" in result["answer"]
+    assert result["structured_answer"]["sections"][0]["need_id"] == "annual"
+    assert result["structured_answer"]["omitted_needs"] == []
+    for other in ("Industrial revenue growth", "Commercial margin growth", "Commercial revenue per user"):
+        data["conversation_resolution"]["intent"]["metric"] = other
+        assert verified_revenue_growth(data, context, catalog, read) is None

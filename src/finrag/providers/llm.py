@@ -4,6 +4,7 @@ import fcntl
 import json
 import math
 import os
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -36,12 +37,28 @@ PRICE_SOURCES = {
     "checked_at": "2026-10-26",
     "deepseek": "https://api-docs.deepseek.com/quick_start/pricing/",
     "voyage": "https://docs.voyageai.com/docs/pricing",
+    "openai": "https://developers.openai.com/api/docs/pricing/",
     "basis": "conservative peak list cost, no cache discounts/free credits; not an invoice",
 }
 
 
 class BudgetExceeded(RuntimeError):
-    pass
+    def __init__(self, message, *, code="budget_exhausted", available=None, request=None, headroom=None):
+        super().__init__(message)
+        self.code = code
+        self.reservation = {
+            "level": code,
+            **({"available_usd": str(available), "request_usd": str(request),
+                "answer_headroom_usd": str(headroom)} if available is not None else {}),
+        }
+
+
+def deepseek_ceiling_usd(input_bytes, max_tokens):
+    # Serialized bytes plus a framing allowance. Charge each call at its own ceiling.
+    return (D(input_bytes + 8192) * D("0.30") + D(max_tokens) * D("1.20")) / D(1_000_000)
+
+
+COMPACT_ANSWER_ALLOWANCE = deepseek_ceiling_usd(48_000, 1024)
 
 
 class ProviderFailure(RuntimeError):
@@ -53,7 +70,10 @@ class ProviderFailure(RuntimeError):
 
 
 class Budget:
-    def __init__(self, path: Path, stop_usd="5.00", *, authorization_usd="5.00"):
+    def __init__(self, path: Path, stop_usd="5.00", *, authorization_usd="5.00", account=None):
+        if account not in (None, "openai", "deepseek"):
+            raise ValueError("unsupported_budget_account")
+        self.account = account
         self.path = path
         self.stop = D(str(stop_usd))
         self.authorization = D(str(authorization_usd))
@@ -65,10 +85,23 @@ class Budget:
         path.parent.mkdir(parents=True, exist_ok=True)
 
     @contextmanager
-    def _locked(self):
-        with self.path.open("a+") as stream:
-            os.chmod(self.path, 0o600)
-            fcntl.flock(stream, fcntl.LOCK_EX)
+    def _locked(self, *, read_only=False):
+        with self.path.open("r" if read_only else "a+") as stream:
+            if not read_only:
+                os.chmod(self.path, 0o600)
+                fcntl.flock(stream, fcntl.LOCK_EX)
+            else:
+                # A short settle or fsync should not flap readiness. Never wait on a stuck writer.
+                deadline = time.monotonic() + 0.2
+                while True:
+                    try:
+                        fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise
+                        time.sleep(min(remaining, 0.01))
             stream.seek(0)
             rows = [json.loads(line) for line in stream if line.strip()]
             try:
@@ -87,6 +120,23 @@ class Budget:
                 spent += D(row["amount_usd"])
         return held, spent
 
+    def _account_state(self, rows):
+        if self.account is None:
+            return self._state(rows)
+        # Settlements only carry an ID. Legacy unlabelled embedding and policy
+        # reservations predate separate budgets and count against DeepSeek.
+        ids = set()
+        for row in rows:
+            if row["event"] != "reserve":
+                continue
+            provider = row["provider"]
+            account = row.get("account", "openai" if provider == "openai" else "deepseek")
+            if account not in ("deepseek", "openai") or provider not in (account, "voyage", "policy"):
+                raise ProviderFailure("invalid_ledger_account")
+            if account == self.account:
+                ids.add(row["id"])
+        return self._state(row for row in rows if row.get("id") in ids)
+
     @staticmethod
     def _append(stream, row):
         stream.seek(0, 2)
@@ -95,6 +145,8 @@ class Budget:
         os.fsync(stream.fileno())
 
     def reserve(self, amount, provider, purpose):
+        if self.account and provider not in (self.account, "voyage"):
+            raise ProviderFailure("provider_budget_mismatch")
         amount = D(str(amount))
         if not amount.is_finite() or amount <= 0:
             raise ValueError("Invalid cost reservation")
@@ -110,16 +162,16 @@ class Budget:
             elif control.answer_expected and not control.answer_started and not control.headroom_id:
                 headroom = control.policy.answer_headroom_usd
         with self._locked() as (rows, stream):
-            held, spent = self._state(rows)
+            held, spent = self._account_state(rows)
             replaced = held.get(release, D(0))
-            projected = amount + headroom - replaced
             if control:
                 control.check_reservation(amount + headroom, replace=replaced)
             if any(r["event"] == "halt" for r in rows):
                 raise ProviderFailure("ledger_halted_reconcile_before_new_calls")
-            if spent + sum(held.values(), D(0)) + projected >= self.stop:
-                raise BudgetExceeded("Shared baseline budget reached; no request submitted")
+            project_room = self.stop - spent - sum(held.values(), D(0)) + replaced
+            available = project_room
             scope = _SCOPE.get()
+            compact_hold = False
             if scope:
                 scope_id, limit = scope
                 if any(
@@ -135,9 +187,29 @@ class Budget:
                     if r["event"] == "reserve" and r.get("scope_id") == scope_id
                 }
                 scoped_held, scoped_spent = self._state([r for r in rows if r.get("id") in ids])
-                if scoped_spent + sum(scoped_held.values(), D(0)) + projected >= limit:
-                    raise BudgetExceeded("batch_budget_exhausted")
+                batch_room = limit - scoped_spent - sum(scoped_held.values(), D(0))
+                if release in scoped_held:
+                    batch_room += scoped_held[release]
+                # Choose the hold once, against the tighter ceiling. The paid
+                # call's full worst-case cost is always reserved unchanged.
+                available = min(project_room, batch_room)
+                if amount + headroom >= available:
+                    compact = min(headroom, COMPACT_ANSWER_ALLOWANCE)
+                    if (
+                        provider == "deepseek" and purpose == "supervisor_planning"
+                        and compact < headroom and amount + compact < available
+                    ):
+                        headroom, compact_hold = compact, True
+            if amount + headroom >= available:
+                if available == project_room:
+                    raise BudgetExceeded("Shared baseline budget reached; no request submitted",
+                                         code="project_budget_exhausted", available=available,
+                                         request=amount, headroom=headroom)
+                raise BudgetExceeded("batch_budget_exhausted", code="batch_budget_exhausted",
+                                     available=available, request=amount, headroom=headroom)
             metadata = {"scope_id": scope[0], "scope_limit_usd": str(scope[1])} if scope else {}
+            if self.account:
+                metadata["account"] = self.account
             if control:
                 metadata.update(run_id=control.run_id, operation_id=control.operation_id)
             if release:
@@ -165,6 +237,7 @@ class Budget:
                         "amount_usd": str(headroom),
                         "provider": "policy",
                         "purpose": "answer_headroom",
+                        **({"headroom_mode": "compact_batch_allowance"} if compact_hold else {}),
                         **metadata,
                     },
                 )
@@ -239,9 +312,9 @@ class Budget:
             if any(r["event"] == "halt" for r in rows):
                 raise ProviderFailure("ledger_halted_reconcile_before_new_calls")
 
-    def snapshot(self):
-        with self._locked() as (rows, _):
-            held, spent = self._state(rows)
+    def snapshot(self, *, read_only=False):
+        with self._locked(read_only=read_only) as (rows, _):
+            held, spent = self._account_state(rows)
         scoped = {}
         if scope := _SCOPE.get():
             ids = {
@@ -258,6 +331,7 @@ class Budget:
             }
         return {
             **scoped,
+            **({"account": self.account} if self.account else {}),
             "known_peak_list_cost_usd": str(spent),
             "unresolved_reserved_usd": str(sum(held.values(), D(0))),
             "unresolved_requests": list(held),
@@ -323,10 +397,12 @@ class PaidClient:
         return data, reservation
 
 
-class DeepSeek:
+class _ChatClient:
+    """Shared accounting and response contract for fixed chat endpoints."""
+
     def __init__(self, api_key, budget, transport=None):
         self.http = httpx.Client(
-            base_url="https://api.deepseek.com",
+            base_url=self.base_url,
             timeout=60,
             transport=transport,
             headers={"Authorization": f"Bearer {api_key}"},
@@ -337,25 +413,17 @@ class DeepSeek:
     def close(self):
         self.http.close()
 
-    def generate(self, messages, max_tokens=4096, *, json_object=False, purpose="baseline_answer"):
-        if not 1 <= max_tokens <= 4096:
+    def _complete(self, messages, output_limit, json_object, purpose, **options):
+        if not 1 <= output_limit <= 4096:
             raise ValueError("Baseline max_tokens must be 1..4096")
-        payload = {
-            "model": "deepseek-flash",
-            "messages": messages,
-            "max_tokens": max_tokens,
-            "temperature": 0,
-            "thinking": {"type": "disabled"},
-            "stream": False,
-        }
+        payload = {"model": self.model, "messages": messages, "stream": False, **options}
         if json_object:
             payload["response_format"] = {"type": "json_object"}
-        # Serialized bytes plus a deliberately large framing allowance, not tokenizer estimates.
-        upper_in = len(json.dumps(messages, ensure_ascii=False).encode()) + 8192
-        ceiling = (D(upper_in) * D("0.30") + D(max_tokens) * D("1.20")) / D(1000000)
-        data, reservation = self.paid.post(
-            "/chat/completions", payload, ceiling, "deepseek", purpose
-        )
+        prompt_bytes = len(json.dumps(messages, ensure_ascii=False).encode())
+        if "response_format" in options:
+            prompt_bytes += len(json.dumps(options["response_format"]).encode())
+        ceiling = self.price(prompt_bytes + 8192, output_limit)
+        data, reservation = self.paid.post("/chat/completions", payload, ceiling, self.provider, purpose)
         try:
             usage = data["usage"]
             prompt = integer_usage(usage["prompt_tokens"])
@@ -364,7 +432,7 @@ class DeepSeek:
                 raise ProviderFailure("invalid_usage_sum")
         except (KeyError, TypeError):
             raise ProviderFailure("missing_usage_billing_unknown") from None
-        cost = (D(prompt) * D("0.30") + D(completion) * D("1.20")) / D(1000000)
+        cost = self.price(prompt, completion)
         self.budget.settle(reservation, cost, usage)
         try:
             choice = data["choices"][0]
@@ -378,13 +446,55 @@ class DeepSeek:
             "provider_response_id": data.get("id"),
             "response_model": data.get("model"),
             "requested_model": payload["model"],
-            "documented_version": "DeepSeek-V4.1-Flash-1017 (docs, not response verification)",
+            "documented_version": self.documented_version,
             "usage": usage,
             "peak_list_cost_usd": str(cost),
             "finish_reason": choice.get("finish_reason"),
             "parameters": {k: v for k, v in payload.items() if k != "messages"},
             "reservation_id": reservation,
         }
+
+    def price(self, prompt, completion):
+        return (D(prompt) * self.input_rate + D(completion) * self.output_rate) / D(1_000_000)
+
+
+class DeepSeek(_ChatClient):
+    provider = "deepseek"
+    base_url = "https://api.deepseek.com"
+    model = "deepseek-flash"
+    documented_version = "DeepSeek-V4.1-Flash-1017 (docs, not response verification)"
+    input_rate, output_rate = D("0.30"), D("1.20")
+
+    def generate(self, messages, max_tokens=4096, *, json_object=False, purpose="baseline_answer"):
+        return self._complete(messages, max_tokens, json_object, purpose, max_tokens=max_tokens,
+                              temperature=0, thinking={"type": "disabled"})
+
+
+class OpenAIMini(_ChatClient):
+    """Opt-in benchmark arm. No endpoint overrides or shared provider credentials."""
+    provider = "openai"
+    base_url = "https://api.openai.com/v1/"
+    model = "gpt-5.4-mini-2026-03-17"
+    documented_version = model
+    input_rate, output_rate = D("0.75"), D("4.50")
+
+    def generate_structured(self, messages, response_format, max_tokens=420, *, purpose="supervisor_planning"):
+        """Opt-in planning experiment. Include the schema in the shared budget reservation."""
+        if response_format.get("type") != "json_schema" or response_format.get("json_schema", {}).get("strict") is not True:
+            raise ValueError("strict_schema_required")
+        return self._complete(messages, max_tokens, False, purpose, max_completion_tokens=max_tokens,
+                              reasoning_effort="none", store=False, response_format=response_format)
+
+    def generate(self, messages, max_tokens=4096, *, json_object=False, purpose="baseline_answer"):
+        return self._complete(messages, max_tokens, json_object, purpose, max_completion_tokens=max_tokens,
+                              reasoning_effort="none", store=False)
+
+
+class OpenAITerra(OpenAIMini):
+    """Structured chat adapter used by the direct Supervisor regression."""
+
+    model = documented_version = "gpt-5.6-terra"
+    input_rate, output_rate = D("2"), D("12")
 
 
 class BudgetedVoyage(VoyageEmbedder):

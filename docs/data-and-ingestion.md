@@ -1,13 +1,15 @@
 # Data, chunking and ingestion
 
+For Supervisor B, use an empty local PostgreSQL database with the vector extension available. Publish the original corpus and optionally the expansion below. Then run `fr-rag-serve financial-backfill` against the archived HTML and `fr-rag-serve conversation-db --live --action setup` before serving. [Browser guide](trace-explorer.md).
+
 ## Corpus
 
 | Group | Company | Report fiscal years | Role |
 | --- | --- | --- | --- |
 | Original | NVIDIA / Micron | 2024–2026 | Existing development corpus |
 | Original | AMD | 2023–2025, plus FY2025 10-K/A | Existing development corpus and amendment example |
-| Expansion | Alphabet (`GOOGL`; Google parent, `GOOG` alias) | 2023–2025 | New-company generalization corpus; evaluation questions pending |
-| Expansion | Amazon (`AMZN`) | 2023–2025 | New-company generalization corpus; evaluation questions pending |
+| Expansion | Alphabet (`GOOGL`; Google parent, `GOOG` alias) | 2023–2025 | Expansion corpus |
+| Expansion | Amazon (`AMZN`) | 2023–2025 | Expansion corpus |
 
 Latest-three selection was verified against SEC submissions on 2026-10-28. No FY2026 annual 10-K for Alphabet/Amazon was selected. A fiscal-year label is not a filing year: FY2025 was filed in 2026.
 
@@ -17,9 +19,9 @@ Original metadata stays in `data/sources.jsonl`; new metadata stays in `data/gen
 
 The source path is SEC HTML, not PDF/OCR. lxml removes hidden/script elements and records paragraphs, tables, images, Item labels, DOM locators and canonical character offsets. Tables retain raw HTML/cells and an expanded merged-cell grid. Images are unverified source records, not visual evidence.
 
-The serving selection is `structure_512_table_context`: structure-aware chunks, target512/overlap64 proxy tokens, company/FY metadata prefixes, table-row groups and nearby title/unit text. The first-four-row header assumption is heuristic. A short/fat table is retained as a whole when needed; indivisible rows may exceed the target. Ingestion checks parsed non-image text coverage before paying for embeddings. This does not prove no raw HTML was missed or every financial column was understood.
+The serving selection is `structure_512_table_context`: structure-aware chunks, target 512 / overlap 64 proxy tokens, company/FY metadata prefixes, table-row groups and nearby title/unit text. The first-four-row header assumption is heuristic. A short/fat table is retained as a whole when needed; indivisible rows may exceed the target. Ingestion checks parsed non-image text coverage before paying for embeddings. This does not prove no raw HTML was missed or every financial column was understood.
 
-The long-table fix reproduces all original2,759 selected chunk payloads exactly. Existing indexes/labels were not silently rewritten; the six new filings use the same selected configuration/model/dimension. They produce2,202 additional chunks, bringing serving to16 filings /4,961 chunks.
+The long-table fix reproduces all original 2,759 selected chunk payloads exactly. Existing indexes/labels were not silently rewritten; the six new filings use the same selected configuration/model/dimension. They produce 2,202 additional chunks, bringing serving to 16 filings / 4,961 chunks.
 
 ## Original corpus setup
 
@@ -77,3 +79,25 @@ Metadata JSON shape:
 ```
 
 File-size/document-chunk bounds apply. Publication includes metadata, blocks, vectors, lexical postings/statistics and a completion marker in one transaction. HNSW automatically receives inserted rows; IVF distribution/retraining maintenance remains an explicit operation. No unauthenticated ingestion endpoint is exposed over HTTP.
+
+## Verify a publication
+
+Run the [release audit](../src/finrag/serving/publication_audit.py) against a stable publication before taking a backup. Retain the successful JSON report and the original manifests separately from the database. Use the target serving profile, its archived SEC HTML and every manifest in the release.
+
+```bash
+python -m finrag.serving.cli --config configs/conversation-memory-evaluation.json \
+  verify-publication --financial --archive data/raw \
+  --manifest data/sources.jsonl --manifest data/generalization/sources.jsonl
+```
+
+A nonzero exit blocks promotion. Check that `coverage.expected` matches the approved release, with zero missing, unexpected or changed filings. Duplicate IDs and accessions are rejected. Omitting the manifests runs an internal consistency check only. A smaller, internally consistent restore can pass that check.
+
+In one read-only database snapshot, the audit checks source hashes, signed blocks and chunks, index counts and vector search availability. It recomputes BM25 term frequencies and document frequencies from the signed text. With `--financial`, it re-extracts the configured annual facts from each original filing and compares the rows to PostgreSQL. All checks run offline, outside the request and readiness paths.
+
+### Verify a restore
+
+1. Restore into a separate PostgreSQL database with compatible pgvector and collation settings. Keep the serving namespace and profile aligned. A filing-only backup includes `documents`, `publications`, `blocks`, `indexes`, `chunks`, `postings`, `term_stats` and `financial_facts`. It excludes session history, graph checkpoints, the billing ledger and the SEC HTML archive.
+2. Point the verification process at the restored database. Repeat the command above with `--expected-vector-sha256 "$TRUSTED_VECTOR_SHA256"`, using the original report's `vector_sha256`. Require `checks.vector_identity` to pass. The digest covers each ordered chunk ID and the stored vector in binary PostgreSQL format. Recheck compatibility separately for database or extension upgrades.
+3. Compare sample BM25, exact and approximate searches and deterministic financial receipts with the source. Rebuilt approximate indexes can change neighbor order. Measure retrieval quality separately before routing traffic.
+
+The audit does not regenerate embeddings or prove that the original model produced the intended vectors. A local index restore does not verify user data recovery, failover, or live model latency.

@@ -1,15 +1,23 @@
 # Workflow explorer
 
-The local UI uses the same LangGraph runtime as the CLI and evaluation runner. It has no separate model client, retrieval pipeline or npm server.
+Run `fr-rag-serve serve` after [publishing the corpus and setting up the live schema](../README.md#run-the-local-demo). Open [the conversation page](http://127.0.0.1:8000/). Startup and viewing saved turns make no paid calls. Example buttons only fill the composer. Sending a live turn may call OpenAI and Voyage.
 
-```bash
-# From the project root, using the verified environment:
-.venv-migrate/bin/python -m finrag.serving.cli serve --port 8000
-```
+| Launcher option | Page at / |
+| --- | --- |
+| No flags, `--conversation-live` or `--financial-workflow supervisor` | Supervisor B with direct writing, bounded planning and window memory |
+| `--conversation-mock` | Synthetic scenarios, separate PostgreSQL namespace and paid requests disabled |
+| `--single` | Standalone Research explorer |
+| `--financial-workflow legacy`, `tools` or `research` | Older DeepSeek execution modes for comparison |
 
-Open **http://127.0.0.1:8000/**. Startup, code inspection, history and replay require no paid calls. Live queries need the local PostgreSQL corpus, provider credentials, account credit and room in the project ledger. Readiness reports the configured cumulative limit and request cap. The versioned default limits are $4.90 cumulative and $0.15 per request, including $0.04 reserved for producing the answer. Planning, query embeddings, LLM reranking, generation and bounded repairs can all use the request budget. Live retrieval-only requests can also incur a charge. [Default configuration](../configs/serving.json).
+The live launcher uses the [conversation profile](../configs/conversation-memory-evaluation.json), OpenAI GPT-5.6 Terra and Voyage. The standalone query CLI still uses its own profile. The live server exposes a standalone Research view at `/single` using that server’s selected provider. Confirm the active settings at `/conversations/config`. The app is unauthenticated and loopback only.
 
-## What the page shows
+Check `/readyz` for dependencies and `/readiness` for local ledger status. The B profile caps requests at $0.15 and defaults to a cumulative $4.90 OpenAI stop. A local `FINRAG_SERVING_OPENAI_LIMIT_USD` can override the cumulative amount. Do not combine it with `FINRAG_SERVING_PROJECT_LIMIT_USD`. Browser limits do not authorize experiment jobs. Existing usage and outstanding reservations still count.
+
+## Read a conversation trace
+
+The task strip follows the recorded turn. Select history, understanding, scope, assignment, dispatch, Data, Research, writing or delivery to inspect the inputs, outputs, duration, available state and code. A clarification can return before dispatch. The parallel marker means independent workers. A dependent explanation starts after the Supervisor verifies the calculation. A rejected draft shows a fallback label. The event `financial_join` records final checks in the Supervisor. There is no independent Join node.
+
+## Standalone Research explorer
 
 1. **Question:** enter analysis years in natural language when needed. Advanced options hold the information cutoff (today by default), optional reading background and typed confirmed-context JSON. The cutoff limits public filings, not analysis years. Missing periods may use all eligible report coverage with an explicit answer notice; material ambiguity prompts clarification. A new request begins only through Run. Cancellation is cooperative; in-flight calls may still settle.
 2. **Actual workflow:** graph-owned nodes/edges, observed path, status and inclusive node duration. Optional regroup/calculate are hidden until enabled or explicitly shown. Resource setup is shown separately. A node completing successfully does not establish financial correctness.
@@ -18,10 +26,6 @@ Open **http://127.0.0.1:8000/**. Startup, code inspection, history and replay re
 5. **Saved runs:** select a local query or managed evaluation run/case. The existing 41-case baseline is accessible without copying it into query logs. Playback advances through recorded nodes at a one-second interval. The inspector shows the measured durations.
 
 Old baseline traces contain node count summaries and detailed stage spans but no complete business-state snapshots. The page says so rather than reconstructing historical state from current data. New graph executions capture bounded state. If an explicitly labeled offline contract fixture is present locally, it demonstrates new state capture using mocked dependencies; it is not a real financial answer or a benchmark result.
-
-The multi-turn page adds a task strip for Supervisor traces. Select planning, dispatch, Data, Research, or join to inspect the corresponding recorded span. Planning shows whether the model ran, the instruction version and the history references. Dispatch shows need IDs, task ownership and execution dependencies. The State and Code tabs expose the emitted before/after fields and the source location. The task strip follows the branches observed for the selected turn. [Supervisor graph and startup command](architecture.md#financial-tool-and-supervisor-candidates).
-
-For a mixed amount-and-change request, the Data step records the comparative fiscal year and its filing source when available. Join reports whether the comparison was verified separately from the amount and filing explanation.
 
 ## Timing, events and source identity
 

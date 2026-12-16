@@ -10,3 +10,12 @@
 .flow-line button.active{border-color:var(--accent);color:var(--accent)}
 .flow-line .flow-edge,.flow-line .flow-mode{font-size:11px;color:var(--muted)}
 .flow-line .flow-mode{margin-left:auto}
+
+.architecture:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:16px;margin:16px 0 24px;padding:18px 24px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.architecture div{display:grid;gap:5px}
+.architecture b{font-size:14px;letter-spacing:.01em}
+.architecture span{font-size:12px;color:var(--muted)}
+.architecture>span{color:var(--accent);font-size:20px}
+.live-mode .scenario-list:has(button){display:flex;flex-wrap:wrap;gap:7px}
+.flow-line button{font-size:12px;min-height:30px}
+@media(max-width:720px){.architecture:not([hidden]){display:grid;gap:12px}.architecture>span{display:none}.architecture div{grid-template-columns:1fr 1.8fr;align-items:center}}

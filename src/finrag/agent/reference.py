@@ -81,7 +81,7 @@ def execute(
             data.update(status=plan.action, runtime_evidence=[])
             return data
         retriever = PlannedRetriever(store, embedder, catalog, store.index_config, config.pipeline)
-        records = retriever.search(plan, config.pipeline, trace)
+        records = retriever.search(plan, config.pipeline, trace, request)
         data["search_records"] = records
         fusion_config = (
             config.pipeline.model_copy(update={"fts_weight": 1.0})

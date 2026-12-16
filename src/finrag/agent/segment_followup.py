@@ -35,10 +35,26 @@ def explicitly_included(text, name, *, boundary=r"\w"):
     return bool(matches) and not any(EXCLUDE.search(text[:match.start()]) for match in matches)
 
 
-def uniquely_named_business(previous, focus, catalog, as_of):
+def uniquely_named_business(previous, focus, catalog, as_of, cited_statements=()):
     ticker = focus.tickers[0]
     user_names = catalog.business_mentions(previous.question, as_of, include_excluded=True)
     focus_names = catalog.business_mentions(focus.business_scope, as_of, include_excluded=True)
+    company = catalog.companies.get(ticker, {})
+    legal = {alias.casefold() for alias in (ticker, company.get("name", ticker), *company.get("aliases", []))}
+    if not focus_names and not user_names and cited_statements:
+        original = focus.business_scope.strip()
+        if original and original.casefold() not in legal and explicitly_included(previous.question, original):
+            names = catalog.business_mentions("\n".join(cited_statements), as_of, include_excluded=True)
+            if len(names) == 1:
+                (name, owner), = names.items()
+                anchored = [text for text in cited_statements if explicitly_included(
+                    text, name, boundary="A-Za-z0-9_",
+                )]
+                if owner == ticker and all(
+                    any(metric.search(text) for text in anchored)
+                    for metric in (REVENUE_METRIC, OPERATING_METRIC)
+                ):
+                    return name
     if len(focus_names) != 1:
         return None
     (name, scope_owner), = focus_names.items()
@@ -50,14 +66,58 @@ def uniquely_named_business(previous, focus, catalog, as_of):
     if user_names or not (bilingual := BILINGUAL_SEGMENT.fullmatch(focus.business_scope.strip())):
         return None
     original, filed = bilingual.groups()
-    company = catalog.companies[ticker]
-    legal = {alias.casefold() for alias in (ticker, company["name"], *company["aliases"])}
     if (original.casefold() not in legal and filed.strip().casefold() == name.casefold()
         and explicitly_included(previous.question, original)):
         return name
 
 
-def prior_operating_margin(request, context, catalog):
+def cited_segment_pair(previous, focus, catalog, as_of, statements, evidence):
+    """Bind a translated label only through both values on one prior cited row pair."""
+    from finrag.answering.segment_margin import metric_group_operands
+
+    if not evidence or len(statements) != 1 or not previous.question or EXCLUDE.search(previous.question):
+        return None
+    label = focus.business_scope.strip()
+    owner, year = focus.tickers[0], focus.fact_years[0]
+    if (catalog.business_mentions(previous.question, as_of, include_excluded=True)
+            or catalog.business_mentions(label, as_of, include_excluded=True) != {label: owner}
+            or catalog.mentions(previous.question) - {owner}):
+        return None
+    statement, = statements
+    refs = re.findall(r"\[(E\d+)\]", statement)
+    if len(refs) != 1 or not (item := evidence.get(refs[0])):
+        return None
+    if item.get("ticker") != owner or item.get("fiscal_year") != year:
+        return None
+    # Require a shared literal subject, not just a common issuer or year.
+    prefix = re.split(r"\d", statement, maxsplit=1)[0].strip()
+    company = catalog.companies[owner]
+    if (not prefix or prefix.casefold() in {s.casefold() for s in (owner, company["name"], *company["aliases"])}
+            or not explicitly_included(previous.question, prefix)):
+        return None
+    names = catalog.business_mentions(item["text"], as_of, include_excluded=True)
+    matched = set()
+    for name, ticker in names.items():
+        if ticker != owner:
+            continue
+        tables = [pair for part in item["text"].split("\n\n")
+                  if (pair := metric_group_operands(part, name, [year, year - 1]))]
+        if len(tables) != 1:
+            continue
+        pair, = tables
+        if all(
+            (match := metric.search(statement)) and re.match(
+                rf"\s*(?:为|是|of|was|:|：)?\s*\$?\s*{re.escape(pair[key][year][0])}(?![\d,.%])",
+                statement[match.end():], re.IGNORECASE,
+            )
+            for metric, key in ((REVENUE_METRIC, "sales"), (OPERATING_METRIC, "op"))
+        ):
+            matched.add(name.casefold())
+    if matched == {label.casefold()}:
+        return label
+
+
+def prior_operating_margin(request, context, catalog, cited_statements=(), *, evidence=None):
     """A comparable margin over the exact segment and operands just discussed."""
     focus = context.latest_focus
     previous = context.recent_users[-1] if context.recent_users else None
@@ -73,7 +133,10 @@ def prior_operating_margin(request, context, catalog):
         )
     ):
         return None
-    if not (name := uniquely_named_business(previous, focus, catalog, request.as_of)):
+    name = uniquely_named_business(previous, focus, catalog, request.as_of, cited_statements)
+    if not name:
+        name = cited_segment_pair(previous, focus, catalog, request.as_of, cited_statements, evidence)
+    if not name:
         return None
     year = focus.fact_years[0]
     if year <= 1900:
