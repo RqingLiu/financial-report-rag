@@ -1,8 +1,10 @@
 # Public validation receipts
 
-[Latest Supervisor regression](supervisor-direct-17.json) contains 17 anonymized paired scores with seconds, token counts and ledger costs. [Interpretation and separate Critic study](../../docs/evaluation.md). Earlier receipts below describe historical releases.
+[Supervisor D vs B](supervisor-bd-57.csv) covers 57 pairs, including 40 development turns and 17 previously examined regression turns. Match on panel and pair. Dialogue numbers restart per panel. Blank ratings identify boundary controls. Undelivered answerable turns carry zero for full-denominator analysis. See [scoring and resource use](../../docs/evaluation.md).
 
-- [41-case end-to-end baseline](baseline41.json): 2026-11-11 run and 2026-11-12 provisional offline review; all failures included, per-case status/score counts and source hashes. [Results and conditions](../../README.md#evaluation-results). No raw answers/traces published.
+[Earlier Supervisor A vs B regression](supervisor-direct-17.json) contains 17 anonymized paired scores with seconds, token counts and ledger costs. [Interpretation and separate Critic study](../../docs/evaluation.md). Earlier receipts below describe historical releases.
+
+- [41-case end-to-end baseline](baseline41.json): 2026-11-11 run and 2026-11-12 provisional offline review; all failures included, per-case status/score counts and source hashes. [Results and conditions](../../docs/evaluation.md). No raw answers/traces published.
 
 - [Initial project guide release](project_guide_validation.json): historical 101-test validation, frozen dataset checks and publication boundaries.
 - [49-turn frozen candidate live rerun](conversation49-candidate-live.json), [prior scoped planner rerun](conversation49-v5.json), and [initial baseline](conversation49-baseline.json) use the same development cohort and two clarification controls. The latest receipt includes per-turn rubric scores and rationales, numeric checks, exact source-span coverage, cache usage, provider costs, and trace hashes. [Stage and per-turn analysis](../../docs/conversation-results.zh-CN.md).

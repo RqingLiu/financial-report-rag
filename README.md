@@ -8,20 +8,21 @@ The measured corpus covers NVIDIA, AMD, Micron, Alphabet and Amazon. It contains
 
 ## How a turn works
 
-The default local conversation runs **Supervisor B** in LangGraph. The Supervisor owns the plan and final answer. Both workers return results to it. Independent requests can run in parallel. When the explanation depends on a comparison, the Supervisor checks the calculation before requesting research.
+The default local conversation runs **Supervisor D** in LangGraph. The Supervisor owns the plan and final answer. Both workers return results to it. Independent requests can run in parallel. When the explanation depends on a comparison, the Supervisor checks the calculation before requesting research.
 
 ```mermaid
 flowchart TD
   U["Question + session"] --> S["Supervisor · resolve scope and assign tasks"]
-  S -->|facts or calculations| D["Data · annual facts and formulas"]
-  S -->|disclosures| R["Research · retrieve, rerank, cite"]
-  S -->|missing scope or out of bounds| L["Clarify or state limits"]
+  S -->|facts or calculations| D["Data · verify inputs and compute"]
+  S -->|disclosures| R["Research · retrieve and rerank passages"]
+  S -->|unclear or out of scope| L["Clarify or state limits"]
   D --> V["Supervisor · verify worker results"]
   V -->|explanation depends on the result| R
-  R --> V
-  V -->|eligible mixed answer| W["Supervisor · write and check explanation"]
-  V -->|single worker or partial result| F["Supervisor · final response"]
-  W -->|accepted draft or verified fallback| F
+  R -->|passages and sources| V
+  V -->|supported explanation| W["Supervisor · write from evidence"]
+  W --> C["Check claims, scope and citations"]
+  C --> F["Deliver verified answer or mark gaps"]
+  V -->|numbers only or missing evidence| F
   F --> P[("PostgreSQL · commit turn")]
   L --> P
 ```
@@ -31,30 +32,32 @@ flowchart TD
 | [Conversation](src/finrag/serving/conversation_api.py) | Load recent committed turns and confirmed references. Keep the requested fiscal year separate from the disclosure cutoff. |
 | [Planning](src/finrag/financial/staged.py) | Resolve the company, report version and requested output. Validate scope and assign each need. |
 | [Data](src/finrag/financial/tools.py) | Read verified PostgreSQL facts and apply typed calculations with explicit units and periods. No model-generated SQL. |
-| [Research](src/finrag/agent/graph.py) | Search annual filings with Voyage embeddings and pgvector HNSW. Rerank up to 80 candidates with an LLM and build a cited answer within an 8,000-token evidence budget. |
-| [Supervisor](src/finrag/financial/workflow.py) | Verify returned facts and sources. For eligible mixed questions, [write the explanation](src/finrag/financial/synthesis.py) without replacing verified numbers. Keep the supported draft if validation fails. |
+| [Research](src/finrag/agent/graph.py) | Search with Voyage and pgvector HNSW. Rerank up to 80 candidates with an LLM. Return scoped passages and sources within 8,000 evidence tokens, skipping the draft. |
+| [Supervisor](src/finrag/financial/workflow.py) | Check sources and [write from evidence](src/finrag/financial/synthesis.py). A mixed answer can receive one repair. If the explanation still fails checks, preserve verified numbers and flag the gap. Numeric lookups skip prose generation. |
 
 There is no independent Join node. The `financial_join` trace event records the Supervisor’s final checks. A separate Critic remains an experimental option.
 
 ## Results · December 2026
 
-**17-turn regression across 11 conversations.** A reuses the previous run. B ran end to end with new sessions on the same previously examined questions. Both delivered 13 of 15 answerable turns and correctly declined to invent figures on two boundary cases. The first two rows score delivered answers only. The last two count missing answers as zero. Each dimension is out of 100.
+B and D each ran 40 development turns and 17 regression turns on the same code revision. B starts with a Research draft. D sends passages to the Supervisor. **Efficiency drove the switch to D.** Both passed 16 of 17 mixed questions, where D used 41% fewer tokens.
 
-| Arm · denominator | Completeness | Truthfulness | Evidence support | Relevance | Clarity |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| A · 13 | 78.5 | 98.5 | 98.5 | 89.2 | 81.5 |
-| **B · 13** | **90.8** | **98.5** | **98.5** | **90.8** | **87.7** |
-| A · 15 | 68.0 | 85.3 | 85.3 | 77.3 | 70.7 |
-| B · 15 | 78.7 | 85.3 | 85.3 | 78.7 | 76.0 |
+Scores cover delivered answers, including partial responses, on a 100-point scale. Delivery counts use answerable turns. Both modes handled all six boundary cases correctly. These count toward strict passes.
 
-| Run | Strict turns | Whole conversations | Mixed | Numeric checks | Tokens | p50 / p95 | Cost |
+| Panel · Mode | Delivered | Completeness | Truthfulness | Faithfulness | Relevance | Clarity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dev · B | 36/36 | 96.67 | 99.44 | 99.44 | 89.44 | 90.00 |
+| Dev · **D** | 36/36 | 98.89 | 98.89 | 98.89 | 90.00 | 92.78 |
+| Regression · B | 13/15 | 90.77 | 98.46 | 98.46 | 89.23 | 87.69 |
+| Regression · **D** | 12/15 | 95.00 | 98.33 | 98.33 | 81.67 | 88.33 |
+
+| Mode | Strict passes | Entire dialogues | Numeric checks | Calls | Tokens | p50 / p95 (s) | Cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| A | 10/17 | 4/11 | 2/5 | 13/19 | 175,750 | 7.62 / 14.09 s | $0.418 |
-| B | 13/17 | 7/11 | 5/5 | 13/19 | 226,512 | 8.61 / 20.56 s | $0.537 |
+| B | 51/57 | 17/23 | 43/49 | 179 | 820,351 | 8.36 / 13.71 | $1.9052 |
+| **D** | 52/57 | 18/23 | 42/49 | 159 | 617,834 | 7.86 / 10.50 | $1.4802 |
 
-B covered more of the requested explanations at higher cost. It still omitted requested inputs in two answers and failed to deliver two others. Only one of the three new passes could be attributed directly to the final writing step in a fixed-input replay. The milestone is closed. The 90% strict-turn and 80% whole-conversation acceptance targets remain unmet.
+D used 24.7% fewer tokens and cost 22.3% less overall. Both passed 13/17 regression turns. D delivered one fewer answer. On the 12 answers both delivered, completeness tied at 95 and relevance fell from 88.33 to 81.67. The former holdout was already examined, so better generalization remains unproven.
 
-On 12 mixed development turns with upstream results held fixed, direct writing and writing with a Critic both passed 12/12. The Critic requested no revisions. [Method, limitations and earlier 41/49-turn results](docs/evaluation.md) · [Paired scores](reports/public/supervisor-direct-17.json) · [Rubric](specs/009-answer-evaluation/contracts/whole_answer_rubric.json)
+[Methods, limitations and earlier results](docs/evaluation.md) · [Paired measurements](reports/public/supervisor-bd-57.csv) · [Rubric](specs/009-answer-evaluation/contracts/whole_answer_rubric.json)
 
 ## Run the local demo
 
@@ -78,6 +81,7 @@ fr-rag-serve serve
 Open [localhost](http://127.0.0.1:8000/) and check [readiness](http://127.0.0.1:8000/readyz). Example buttons only fill the input. Sending a question can transmit queries to Voyage and relevant history, excerpts and calculations to OpenAI. Select any stage to inspect its duration, inputs, outputs, state and source code. Keep this unauthenticated demo on loopback.
 
 - The browser allows up to **$0.15 per turn** with a separate cumulative stop. The reported regression used a $1.50 reservation ceiling per turn. Large requests can stop earlier in the demo.
+- D is the default. To compare B, run `fr-rag-serve serve --financial-workflow direct`.
 - For synthetic scenarios without model calls, run `fr-rag-serve conversation-db --action setup` then `fr-rag-serve serve --conversation-mock`. This uses a separate schema.
 - `serve --single` opens the earlier Research explorer. [Demo modes and API](docs/trace-explorer.md) · [Module and script map](docs/repository-layout.md)
 

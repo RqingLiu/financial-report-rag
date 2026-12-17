@@ -48,6 +48,7 @@ from finrag.financial.workflow import (
     verified_order,
     verified_report_sources,
     with_verified_order,
+    write_evidence,
 )
 
 Year = Annotated[int, Field(strict=True, ge=1900, le=9999)]
@@ -541,13 +542,19 @@ def assign(state: StagedState, runtime: Runtime[Work]):
 
 def selected_period_proof(proof, year):
     """Project independently cited sentences without rewriting the original trace."""
+    from finrag.answering.claims import render_claim
+
     draft = proof.draft.get("structured_answer", {})
+    # Only server-restored, literal source sentences may retain a contextual
+    # comparator. The model cannot set this field through the claim schema.
+    source_lines = {render_claim(c["text"], c["sources"]) for c in proof.draft.get("claim_bindings", [])
+                    if c.get("source_period") == year}
     sections, dropped = [], 0
     for section in draft.get("sections", []):
         kept = []
         text = project_source_quotes(section.get("answer", ""), proof.evidence)
         for sentence in explanation_sentences(text, inline_suffix=True):
-            if _years(sentence) == {year} and CITATION.search(sentence):
+            if (_years(sentence) == {year} or sentence in source_lines) and CITATION.search(sentence):
                 kept.append(sentence)
             else:
                 dropped += 1
@@ -599,46 +606,59 @@ def join_independent_disclosure(state: StagedState, work: Work):
 def check_returns(state: StagedState, runtime: Runtime[Work]):
     """Recheck the actual selected evidence, independently of the Research worker."""
     if state.get("data_gap"):
-        return join_independent_disclosure(state, runtime.context)
+        written = write_evidence(state, runtime.context)
+        return {**written, **join_independent_disclosure({**state, **written}, runtime.context)}
     if state.get("adaptive"):
         from finrag.financial.short_dialogue import retry_disclosure
         retry = retry_disclosure(state, runtime)
         state = {**state, **retry}
     else:
         retry = {}
+    if state.get("peer_status") not in {"verified_peer", "verified_period"}:
+        return {**retry, **write_evidence(state, runtime.context)}
     blocked = {}
-    if state.get("peer_status") in {"verified_peer", "verified_period"}:
-        work = runtime.context
-        direction = state["delegation"].select_peer
-        receipt = state["verified_receipt"]
-        period = state["peer_status"] == "verified_period"
-        if period:
-            from finrag.financial.explanation import period_winner
-
-            selected = period_winner(receipt, direction)
+    work = runtime.context
+    direction = state["delegation"].select_peer
+    receipt = state["verified_receipt"]
+    period = state["peer_status"] == "verified_period"
+    if period:
+        from finrag.financial.explanation import period_winner
+        selected = period_winner(receipt, direction)
+    else:
+        order = verified_order(receipt)
+        selected = getattr(order, direction) if order else None
+    docs = {row.get("document_id") for row in state["research_proof"].evidence}
+    expected = [selected.document_id] if selected else []
+    filing = work.catalog.by_id.get(selected.document_id) if selected else None
+    bound = bool(filing and filing.sha256 == selected.document_hash and filing.ticker == selected.ticker)
+    packet = state.get("evidence_receipt")
+    if packet:
+        bound = (bound and docs == set(expected)
+                 and (not period or state["explanation"].selected_year == selected.fact_fy))
+        if bound:
+            written = write_evidence(state, work)
+            retry.update(written)
+            state = {**state, **written}
+    ok = bound and verified_report_sources(
+        expected, state["research"], state["research_proof"].evidence, work.catalog, state["plan"].as_of,
+    )
+    dropped = 0
+    if period and ok:
+        proof, dropped = selected_period_proof(state["research_proof"], selected.fact_fy)
+        ok = state["explanation"].selected_year == selected.fact_fy and proof is not None
+        if ok:
+            retry = {**retry, "research_proof": proof}
+    with work.trace.stage("verify_selection", {"direction": direction, "documents": sorted(map(str, docs))}) as span:
+        span["outputs"] = {"expected": sorted(expected), "accepted": ok}
+        if period and selected:
+            span["outputs"]["expected_fact_year"] = selected.fact_fy
+            span["outputs"]["omitted_sentences"] = dropped
+    if not ok:
+        blocked = {"research": None, "research_proof": None, "explanation": None,
+                   "peer_status": "period_unavailable" if period else "unverified_selection", "peer_request": None}
+        if packet and bound:
+            blocked["peer_status"] = "unverified_explanation"
         else:
-            order = verified_order(receipt)
-            selected = getattr(order, direction) if order else None
-        docs = {row.get("document_id") for row in state["research_proof"].evidence}
-        expected = [selected.document_id] if selected else []
-        filing = work.catalog.by_id.get(selected.document_id) if selected else None
-        ok = bool(filing and filing.sha256 == selected.document_hash and filing.ticker == selected.ticker
-                  and verified_report_sources(expected, state["research"], state["research_proof"].evidence,
-                                              work.catalog, state["plan"].as_of))
-        dropped = 0
-        if period and ok:
-            proof, dropped = selected_period_proof(state["research_proof"], selected.fact_fy)
-            ok = state["explanation"].selected_year == selected.fact_fy and proof is not None
-            if ok:
-                retry = {**retry, "research_proof": proof}
-        with work.trace.stage("verify_selection", {"direction": direction, "documents": sorted(map(str, docs))}) as span:
-            span["outputs"] = {"expected": sorted(expected), "accepted": ok}
-            if period and selected:
-                span["outputs"]["expected_fact_year"] = selected.fact_fy
-                span["outputs"]["omitted_sentences"] = dropped
-        if not ok:
-            blocked = {"research": None, "research_proof": None, "explanation": None,
-                       "peer_status": "period_unavailable" if period else "unverified_selection", "peer_request": None}
             work.trace.data.update(runtime_evidence=[], generation={})
     return {**retry, **blocked}
 

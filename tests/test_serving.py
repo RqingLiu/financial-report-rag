@@ -430,7 +430,13 @@ def test_release_manifest_requires_distinct_verifiable_inputs(tmp_path, change):
         expected_filings([first, second])
 
 
-def test_default_demo_runs_b_with_a_separate_account(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("options", "mode"), [
+    ([], "evidence"), (["--conversation-live"], "evidence"),
+    (["--financial-workflow", "supervisor"], "evidence"),
+    (["--financial-workflow", "evidence"], "evidence"),
+    (["--financial-workflow", "direct"], "direct"),
+])
+def test_live_demo_defaults_to_evidence_and_keeps_direct_available(monkeypatch, tmp_path, options, mode):
     import sys
     from types import SimpleNamespace
 
@@ -445,7 +451,7 @@ def test_default_demo_runs_b_with_a_separate_account(monkeypatch, tmp_path):
     monkeypatch.setenv("OPENAI_API_KEY", "mock")
     monkeypatch.setattr(cli, "settings", lambda: SimpleNamespace(
         database_url=SimpleNamespace(get_secret_value=lambda: "unused")))
-    monkeypatch.setattr(sys, "argv", ["fr-rag-serve", "serve"])
+    monkeypatch.setattr(sys, "argv", ["fr-rag-serve", "serve", *options])
     seen = {}
 
     def inspect(app, **kwargs):
@@ -455,7 +461,7 @@ def test_default_demo_runs_b_with_a_separate_account(monkeypatch, tmp_path):
     monkeypatch.setattr(uvicorn, "run", inspect)
     cli.main()
     assert seen["paid_calls_enabled"]
-    assert seen["workflow"] == {"architecture": "supervisor", "synthesis": "direct", "memory": "window",
+    assert seen["workflow"] == {"architecture": "supervisor", "synthesis": mode, "memory": "window",
                                     "planning": "bounded", "chat": "terra"}
     config = resources.browser_config(ServingConfig(), direct=True)
     assert config._browser_limit == 3 and config._browser_account == "openai"
@@ -467,5 +473,6 @@ def test_direct_trace_code_references():
     from finrag.serving.code_view import code_view
 
     for stage in ("understand", "assign", "resolve_scope", "verify_selection", "supervisor_review",
-                  "financial_data", "financial_research", "supervisor", "supervisor_synthesis", "financial_join"):
+                  "financial_data", "financial_research", "supervisor", "supervisor_synthesis", "financial_join",
+                  "supervisor_evidence_write", "supervisor_research_answer"):
         assert code_view(stage)["snippets"]

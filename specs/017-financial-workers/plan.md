@@ -369,3 +369,15 @@ Fold worker collection into the shared Supervisor state machine. Keep compatibil
 ### Local application release
 
 Select the tested profile and structured chat adapter in the server launcher. Isolate provider budgets and report the active route to the browser. Display only stages that ran, including partial execution and fallback. Retain the old scoring key for final delivery. Check offline request routing, browser traces, publication hygiene and aggregate arithmetic before publishing. This release does not grant production acceptance.
+
+### Evidence-only Research experiment
+
+Reuse the retrieval-only graph exit, verified Data receipt and claim compiler. Treat availability as unverified until Supervisor checks sources and the final explanation. Keep the standalone Research writer available for non-mixed turns under Supervisor ownership. Verify B and D with identical history, tasks, numerical operands and ordered evidence on the frozen mixed development subset. Measure inference separately from reconstructed totals, retain failures and keep reference material outside all provider inputs.
+
+### Claim validation for experimental synthesis
+
+Share envelope and citation checks with the strict compiler. Use verified annual values, issuer, metric, direction and precision for conservative duplicate detection. Compare pre-change and candidate outputs using identical stored inputs and receipts. Audit qualifiers, missing evidence, all-dropped and unsupported cases separately from answer scoring. No provider calls or default changes.
+
+### Evidence-only browser release
+
+Change the launcher selection and browser description without changing the tested financial pipeline. Verify default and explicit routes, fallback and source navigation. Publish paired measurements for development and exposed regression separately. Retain existing evidence and validate the staged index before release.

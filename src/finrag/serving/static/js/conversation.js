@@ -2,8 +2,10 @@ import {$, el, seconds, json, note, tabs, table} from './dom.js';
 import {request, streamEvents} from './transport.js';
 const model = {conversation:null, turns:[], trace:{stages:[]}, turn:null, step:null, tab:'overview', busy:false, scenarios:[], selected:null, timer:null, live:false, follow:true};
 const labels = {conversation_prepare:'加载会话与历史', conversation_execute:'本轮编排', resource_setup:'连接查询资源', scope_gate:'请求范围', catalog_snapshot:'财报目录', query_plan:'理解、改写与拆解', embed_queries:'查询向量', retrieve:'财报检索', fusion:'粗排与融合', rerank:'精排', context_build:'组装证据', evidence_gate:'证据检查', generation:'生成与引用校验', llm_call:'模型调用', clarification_gate:'澄清 / 边界', validate_reused_evidence:'校验证据', gap_plan:'规划缺项', mock_retrieve:'缺项取证', conversation_context:'合并上下文', mock_answer:'Mock 回答', presentation_reuse:'复用上轮内容', segment_margin_reuse:'复用分部表计算利润率', consolidated_statement_reuse:'复用合并报表取数', restated_comparison_reuse:'保存或恢复重述基准', filing_period_metadata:'核对财年结束日', presentation_capture:'保存可复用内容', conversation_commit:'持久化提交'};
-const explanations = {conversation_prepare:'从会话读取前两条已提交用户消息、可用任务焦点、确认范围和相关基准。', conversation_execute:'外层会话决定提交和取消，研究图负责准备证据与作答。两层共享同一轮预算。', scope_gate:'识别极少数明确无关的独立请求，其余进入财报目录。', catalog_snapshot:'读取已发布财报的公司、财年及披露日期。', query_plan:'在同一次规划中解析指代并构造独立意图与检索子查询。校验公司、财年和来源。', embed_queries:'对检索子查询去重并取得 Voyage 查询向量。', retrieve:'按子查询、公司和报告财年在 PostgreSQL 中取候选。', fusion:'合并多条检索结果并去重。', rerank:'对候选证据评分，隔离无效评分。', context_build:'在上下文预算内保留能附来源的证据。', generation:'依据本轮证据作答，校验引用编号和回答结构。', presentation_reuse:'校验上一轮已引用的原句，然后按本轮要求排表。', segment_margin_reuse:'复核上一轮的财报和期间，用同表的分部收入与经营利润计算同比。', consolidated_statement_reuse:'核对原合并报表标题、财年截止日、金额行与单位。', restated_comparison_reuse:'复核原表分部、重述附注和财年，保存基准或用原始数据复算差额。', filing_period_metadata:'从已发布目录确定报告范围和财年结束日，核对可复用的原文。', presentation_capture:'将本轮已有引用的原句和来源绑定保存。', conversation_commit:'在一个事务中提交回答、范围和待澄清状态，更新会话版本。'};
+const explanations = {conversation_prepare:'从会话读取前两条已提交用户消息、可用任务焦点、确认范围和相关基准。', conversation_execute:'会话层管理提交和取消。本轮的规划、检索、计算与作答共享预算。', scope_gate:'识别极少数明确无关的独立请求，其余进入财报目录。', catalog_snapshot:'读取已发布财报的公司、财年及披露日期。', query_plan:'在同一次规划中解析指代并构造独立意图与检索子查询。校验公司、财年和来源。', embed_queries:'对检索子查询去重并取得 Voyage 查询向量。', retrieve:'按子查询、公司和报告财年在 PostgreSQL 中取候选。', fusion:'合并多条检索结果并去重。', rerank:'对候选证据评分，隔离无效评分。', context_build:'在上下文预算内保留能附来源的证据。', generation:'依据本轮证据作答，校验引用编号和回答结构。', presentation_reuse:'校验上一轮已引用的原句，然后按本轮要求排表。', segment_margin_reuse:'复核上一轮的财报和期间，用同表的分部收入与经营利润计算同比。', consolidated_statement_reuse:'核对原合并报表标题、财年截止日、金额行与单位。', restated_comparison_reuse:'复核原表分部、重述附注和财年，保存基准或用原始数据复算差额。', filing_period_metadata:'从已发布目录确定报告范围和财年结束日，核对可复用的原文。', presentation_capture:'将本轮已有引用的原句和来源绑定保存。', conversation_commit:'在一个事务中提交回答、范围和待澄清状态，更新会话版本。'};
 const phases = {
+  supervisor_evidence_write:['Supervisor · 依据原文写答','根据年报证据撰写解释，逐条核对原文与财年。若解释未通过核验，保留已核算的数字并标明缺项。'],
+  supervisor_research_answer:['Supervisor · 研究回答','使用 Research 交回的证据作答并校验引用。'],
   understand:['理解问题','把原问与可用历史整理为本轮任务。范围不明或证据不足时可提前结束。'],
   resolve_scope:['绑定报告','校验公司、事实财年、年报版本与公开截止日。'],
   assign:['拆分任务','为每项要求选择计算工具或取证范围，并核对依赖。'],
@@ -16,6 +18,7 @@ Object.assign(labels, {financial_plan:'Supervisor 规划', supervisor:'Superviso
   financial_data:'Data · 查表与计算', financial_data_select:'Data · 选择计算方式', financial_review_data:'Supervisor · 核对 Data 回执',
   financial_research:'Research · 财报研究', supervisor_critic:'Critic · 复核', supervisor_synthesis:'Supervisor · 撰写解释', financial_join:'Supervisor · 核对并交付'});
 Object.assign(explanations, {financial_plan:'先核验历史来源和证据，再决定直接交付、复用检索计划，或按本轮问题规划任务。', supervisor:'按计划中的任务依赖安排并行或串行执行。',
+  financial_research:'按分派的公司、年报和任务检索原文，核对可用证据并返回出处。',
   financial_data:'按披露截止日查表，核对来源、期间和币种，用确定性公式核算。',
   supervisor_critic:'对照原始请求与年报核对两份回执，只给出建议。',
   supervisor_synthesis:'保留经核算的数字，逐条核对解释的引文与期间。',
@@ -59,6 +62,9 @@ function stageComponent(s){return s.name.startsWith('retrieve.')?'retrieve':dire
 function keyFields(s){
   const out=s.outputs||{}, plan=out.validated_plan, resolved=out.conversation_resolution;
   if(s.name==='conversation_prepare'&&out.planning_context)return {历史用户消息:out.planning_context.recent_users,近期任务焦点:out.planning_context.latest_focus,相关基准:out.planning_context.comparison,待澄清事项:out.planning_context.pending_clarification};
+  if(s.name==='supervisor_evidence_write')return out.fallback
+    ? {结果:'解释未通过核验，保留已验证数值',原因:out.fallback,逐条校验:out.claim_checks}
+    : {解释:out.structured_answer?.sections,引文:out.claim_bindings,逐条校验:out.claim_checks,已修复:out.repaired};
   if(s.name==='supervisor_synthesis')return out.fallback
     ? {结果:'草稿未采纳，沿用核验过的 Worker 内容',原因:out.fallback}
     : {解释:out.structured_answer?.sections,引文:out.claim_bindings};
@@ -109,6 +115,9 @@ function renderWorkerFlow(stages){
   if(schedule==='serial')step('financial_review_data','数值校验');
   step('financial_research','Research',schedule==='parallel'&&find('financial_data')?'∥':'→');
   if(schedule!=='serial')step('financial_review_data','数值校验');
+  const writing=find('supervisor_evidence_write')?.outputs;
+  step('supervisor_evidence_write',writing?.fallback?'解释未通过':writing?.repaired?'修复后写答':'依据原文写答');
+  step('supervisor_research_answer','研究回答');
   step('verify_selection','对象校验');
   step('supervisor_critic','Critic');
   step('supervisor_synthesis',find('supervisor_synthesis')?.outputs?.fallback?'写答回退':'写答');
@@ -225,10 +234,13 @@ function move(delta){const stages=model.trace.stages||[];if(!stages.length)retur
 $('step-back').onclick=()=>{stopPlayback();move(-1);};$('step-next').onclick=()=>{stopPlayback();move(1);};
 $('play-trace').onclick=()=>{if(model.timer){stopPlayback();return;}if(!model.trace.stages?.length)return;model.step=model.trace.stages[0].id;renderTrace();$('play-trace').textContent='暂停';model.timer=setInterval(()=>{move(1);if(model.step===model.trace.stages.at(-1).id)stopPlayback();},850);};
 try{const config=await request(`${api}/config`);model.live=config.paid_calls_enabled;model.scenarios=config.scenarios;document.body.classList.toggle('live-mode',model.live);
-  const direct=config.workflow?.synthesis==='direct';
-  $('mode-tag').textContent=direct?'Supervisor B':model.live?'真实多轮':'离线 Mock · $0';$('single-link').hidden=!model.live;$('demo').hidden=model.live;
-  $('mode-banner').textContent=model.live?(direct?'OpenAI + Voyage · 发送后按需查表、检索与写答。':'使用已入库的 SEC 财报和真实 API。')+await budgetText():'使用 DEMO 合成资料和固定场景，API 费用为 $0。';
-  if(direct){
+  const evidence=config.workflow?.synthesis==='evidence';
+  const bounded=evidence||config.workflow?.synthesis==='direct';
+  $('mode-tag').textContent=evidence?'Supervisor D':bounded?'Supervisor B':model.live?'真实多轮':'离线 Mock · $0';$('single-link').hidden=!model.live;$('demo').hidden=model.live;
+  $('mode-banner').textContent=model.live?(bounded?'OpenAI + Voyage · 发送后按需查表、检索与写答。':'使用已入库的 SEC 财报和真实 API。')+await budgetText():'使用 DEMO 合成资料和固定场景，API 费用为 $0。';
+  if(bounded){
+    $('worker-role').textContent=evidence?'Data 核算 · Research 返回证据':'Data 核算 · Research 撰写草稿';
+    $('writer-role').textContent=evidence?'统一写答 · 逐条校验 · 提交':'复核草稿 · 整理答案 · 提交';
     $('architecture').hidden=false;
     for(const [title,question] of [
       ['查表','美光 FY2025 的合并净利润是多少百万美元？'],

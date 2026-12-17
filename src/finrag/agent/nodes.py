@@ -323,7 +323,8 @@ def context(state: RunState, runtime: Runtime[RunContext]):
 def evidence_gate(state: RunState, runtime: Runtime[RunContext]):
     # Availability is deliberately not a claim of semantic sufficiency.
     with runtime.context.trace.stage("evidence_gate", {"items": len(state["evidence"])}) as stage:
-        stage["outputs"] = {"route": "generate" if state["evidence"] else "insufficient_evidence"}
+        route = "generate" if runtime.context.do_generate else "return_evidence"
+        stage["outputs"] = {"route": route if state["evidence"] else "insufficient_evidence"}
     if not state["evidence"]:
         return {"evidence_status": "empty", "outcome": Outcome.INSUFFICIENT}
     return {"evidence_status": "available_unverified", "outcome": Outcome.RETRIEVED}

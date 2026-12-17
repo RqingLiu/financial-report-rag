@@ -70,18 +70,18 @@ def main():
         "--conversation-memory", choices=("window", "summary"),
         help="attach an experimental memory policy to live conversation turns",
     )
-    a.add_argument("--financial-workflow", choices=("tools", "supervisor", "legacy", "research"),
-                   help="live workflow (default: supervisor with direct synthesis)")
+    a.add_argument("--financial-workflow", choices=("tools", "supervisor", "legacy", "research", "evidence", "direct"),
+                   help="live workflow (default: evidence-only Research, use direct for Supervisor B)")
     args = p.parse_args()
     if args.command == "conversation-db" and args.expected_state_sha256 is not None and args.action != "verify":
         p.error("--expected-state-sha256 requires --action verify")
-    direct = False
+    synthesis = "legacy"
     if args.command == "serve":
         args.conversation_live = not (args.single or args.conversation_mock)
         if not args.conversation_live and (args.conversation_memory or args.financial_workflow):
             p.error("conversation memory and financial workflows require live conversations")
-        direct = args.conversation_live and args.financial_workflow in (None, "supervisor")
-        if direct:
+        if args.conversation_live and args.financial_workflow in (None, "supervisor", "evidence", "direct"):
+            synthesis = "direct" if args.financial_workflow == "direct" else "evidence"
             if args.conversation_memory == "summary":
                 p.error("summary memory requires --financial-workflow legacy or research")
             args.config = args.config or ROOT / "configs/conversation-memory-evaluation.json"
@@ -116,8 +116,9 @@ def main():
             from finrag.serving.api import create_app
             from finrag.serving.resources import browser_config
 
+            bounded = synthesis != "legacy"
             if not args.conversation_mock:
-                cfg = browser_config(cfg, direct=direct)
+                cfg = browser_config(cfg, direct=bounded)
             factory = None
             if args.conversation_mock or args.conversation_live:
                 from finrag.serving.conversation_api import live_factory, offline_factory
@@ -125,11 +126,11 @@ def main():
                 dsn = settings().database_url.get_secret_value()
                 factory = (
                     live_factory(dsn, ROOT / "logs/conversations/live", cfg,
-                                 memory_policy="window" if direct else args.conversation_memory,
-                                 financial_workflow=("supervisor" if direct else
+                                 memory_policy="window" if bounded else args.conversation_memory,
+                                 financial_workflow=("supervisor" if bounded else
                                                      {"legacy": "supervisor", "tools": "tools"}.get(args.financial_workflow)),
-                                 short_policy="bounded" if direct else None,
-                                 synthesis="direct" if direct else "legacy")
+                                 short_policy="bounded" if bounded else None,
+                                 synthesis=synthesis)
                     if args.conversation_live
                     else offline_factory(dsn, ROOT / "logs/conversations")
                 )

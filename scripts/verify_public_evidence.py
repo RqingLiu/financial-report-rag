@@ -23,6 +23,57 @@ def close(actual, expected):
     assert abs(actual - expected) < 1e-12, (actual, expected)
 
 
+def verify_evidence_only():
+    """Recompute the paired live summaries from anonymous measurements."""
+    with (ROOT / "reports/public/supervisor-bd-57.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 114
+    dims = ("completeness", "truthfulness", "faithfulness", "relevance", "clarity")
+    expected = {
+        ("development", "B"): (36, 38, 10, 30, 592510, "1.36738940", 8.38, 11.49, [96.67, 99.44, 99.44, 89.44, 90]),
+        ("development", "D"): (36, 39, 11, 30, 453111, "1.07558150", 7.87, 9.34, [98.89, 98.89, 98.89, 90, 92.78]),
+        ("exposed_regression", "B"): (13, 13, 7, 13, 227841, "0.53777926", 7.80, 16.05, [90.77, 98.46, 98.46, 89.23, 87.69]),
+        ("exposed_regression", "D"): (12, 13, 7, 12, 164723, "0.40466138", 7.14, 11.67, [95, 98.33, 98.33, 81.67, 88.33]),
+    }
+    for (panel, arm), summary in expected.items():
+        group = [r for r in rows if r["panel"] == panel and r["arm"] == arm]
+        n, dialogues, checks = (40, 12, 30) if panel == "development" else (17, 11, 19)
+        assert sorted(int(r["pair"]) for r in group) == list(range(1, n + 1))
+        sessions = {r["dialogue"] for r in group}
+        assert len(sessions) == dialogues and sum(int(r["numeric_checks"]) for r in group) == checks
+        for r in group:
+            assert 0 <= int(r["numeric_correct"]) <= int(r["numeric_checks"])
+            if r["route"] == "control":
+                assert r["strict"] == "1" and r["delivered"] == "0" and not any(r[k] for k in dims)
+            elif r["delivered"] == "0":
+                assert r["strict"] == "0" and all(r[k] == "0" for k in dims)
+            else:
+                assert all(int(r[k]) in range(20, 101, 20) for k in dims)
+        delivered = [r for r in group if r["delivered"] == "1"]
+        passed = sum(all(r["strict"] == "1" for r in group if r["dialogue"] == d) for d in sessions)
+        seconds = sorted(float(r["seconds"]) for r in group)
+        assert (len(delivered), sum(int(r["strict"]) for r in group), passed,
+                sum(int(r["numeric_correct"]) for r in group), sum(int(r["tokens"]) for r in group),
+                str(sum(Decimal(r["usd"]) for r in group)), round(median(seconds), 2),
+                round(seconds[ceil(n * .95) - 1], 2),
+                [round(mean(int(r[k]) for r in delivered), 2) for k in dims]) == summary
+    arms = [[r for r in rows if r["arm"] == arm] for arm in ("B", "D")]
+    for left, right in zip(*arms, strict=True):
+        assert all(left[k] == right[k] for k in ("panel", "pair", "dialogue", "route", "numeric_checks"))
+    totals = ((179, 482626, 8.36, 13.71), (159, 284951, 7.86, 10.50))
+    for group, expected_totals in zip(arms, totals, strict=True):
+        mixed = [r for r in group if r["route"] == "mixed"]
+        times = sorted(float(r["seconds"]) for r in group)
+        assert (
+            sum(int(r["calls"]) for r in group),
+            sum(int(r["tokens"]) for r in mixed),
+            round(median(times), 2),
+            round(times[ceil(len(times) * .95) - 1], 2),
+        ) == expected_totals
+        assert len(mixed) == 17 and sum(int(r["strict"]) for r in mixed) == 16
+    return len(arms[0])
+
+
 def verify_direct():
     panel = json.loads((ROOT / "reports/public/supervisor-direct-17.json").read_text())
     turns = panel["turns"]
@@ -623,6 +674,7 @@ def main():
                 "experiment_arms_recomputed": checked,
                 "local_doc_links": links,
                 "demo_citations_resolve": True,
+                "evidence_only_pairs": verify_evidence_only(),
                 "direct_pairs": verify_direct(),
                 "baseline_cases_recomputed": verify_baseline41(),
                 "conversation_cases_recomputed": verify_conversation_reports(),

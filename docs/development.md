@@ -1,6 +1,6 @@
 # Development, tests and scope
 
-[Run the default B conversation](../README.md#run-the-local-demo) · [Review execution modes](trace-explorer.md) · [Validate the latest paired scores](evaluation.md).
+[Run the default D conversation](../README.md#run-the-local-demo) · [Review execution modes](trace-explorer.md) · [Validate the latest paired scores](evaluation.md).
 
 ## Code map
 
@@ -21,7 +21,7 @@ Use **`fr-rag-serve`** (or `python -m finrag.serving.cli`) for the current query
 
 ## Follow a conversation in code
 
-The browser calls `serving/conversation_api.py`. Its live factory wraps the Research executor in `financial/workflow.py:FinancialTurnExecutor`. B uses `financial/staged.py` for planning, `financial/short_dialogue.py` for history and `financial/synthesis.py` for supported mixed answers. The graph below is the Research branch.
+The browser calls `serving/conversation_api.py`. Its live factory wraps the Research executor in `financial/workflow.py:FinancialTurnExecutor`. D uses `financial/staged.py` for planning, `financial/short_dialogue.py` for history and `financial/synthesis.py` for supported mixed answers. The graph below is the Research branch.
 
 ### Research execution
 

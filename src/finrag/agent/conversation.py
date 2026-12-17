@@ -54,6 +54,7 @@ from finrag.agent.state import (
     ComparisonSources,
     Conversation,
     ConversationTurn,
+    Outcome,
     PendingClarification,
     PresentationSnapshot,
     ResolvedIntent,
@@ -124,6 +125,24 @@ class PreparedTurn:
     supervisor_resolution: ConversationPlan | None = None
     comparison_sources: ComparisonSources | None = None
     reuse_checked: bool = False
+
+
+@dataclass(frozen=True)
+class EvidenceReceipt:
+    """Turn-local handoff at the evidence gate. Contains neither a draft nor a live client."""
+
+    prepared: PreparedTurn
+    plan: Plan
+    passages: tuple[dict, ...]
+    status: TurnResult
+
+    def summary(self):
+        return {
+            "availability": "unverified",
+            "need_ids": [need.id for need in self.plan.needs],
+            "citations": [row["citation"] for row in self.passages],
+            "documents": sorted({row["document_id"] for row in self.passages}),
+        }
 
 
 def prepare_research_turn(
@@ -963,7 +982,12 @@ class ExistingTurnExecutor:
 
         return None
 
-    def _execute_graph(self, prepared, turn, trace, control):
+    def collect_evidence(self, prepared, turn, trace, control) -> EvidenceReceipt | TurnResult:
+        """Supervisor-only retrieval port. Early exits retain the existing error/clarification contract."""
+        self.record_inputs(prepared, trace)
+        return self._execute_graph(prepared, turn, trace, control, evidence_only=True)
+
+    def _execute_graph(self, prepared, turn, trace, control, *, evidence_only=False):
         from finrag.agent.runner import execute, finish
 
         data, final, transitions = execute(
@@ -975,6 +999,7 @@ class ExistingTurnExecutor:
             self.ce,
             trace=trace,
             control=control,
+            do_generate=not evidence_only,
             prepared_plan=prepared.plan,
             conversation_planning=prepared.planning_context,
             disclosure_cutoff=prepared.cutoff,
@@ -986,6 +1011,37 @@ class ExistingTurnExecutor:
             finalize=False,
         )
         finish(trace, control, final, transitions)
+        result = self._graph_result(prepared, turn, trace, control, data, final)
+        if evidence_only and result.outcome == Outcome.RETRIEVED:
+            return EvidenceReceipt(prepared, final["plan"], tuple(final["evidence"]), result)
+        return result
+
+    def write_from_evidence(self, packet, turn, trace, control, catalog):
+        """Run the existing standalone answer and validation steps under Supervisor ownership."""
+        from finrag.agent import nodes
+        from finrag.agent.graph import wrap
+        from finrag.agent.runner import finish
+        from finrag.agent.state import RunContext
+        from finrag.providers.traced import TracedModel
+
+        prepared = packet.prepared
+        ctx = RunContext(self.config, self.store, TracedModel(self.model, trace), self.embedder, self.ce,
+                         trace, control, conversation_planning=prepared.planning_context, catalog=catalog,
+                         supervisor_resolution=prepared.supervisor_resolution, explanation_only=prepared.explanation_only,
+                         transitions=trace.data["agent"]["transitions"])
+        evidence = list(packet.passages)
+        trace.data["runtime_evidence"] = evidence
+        final = {"request": prepared.request, "plan": packet.plan, "evidence": evidence,
+                 "tools": trace.data["agent"]["tools"], "evidence_status": "available_unverified"}
+        steps = ["calculate"] if self.config.calculation_tool and not prepared.explanation_only else []
+        for name in [*steps, "answer", "validate"]:
+            final.update(wrap(name, getattr(nodes, name))(final, Runtime(context=ctx)))
+            if final.get("error"):
+                break
+        finish(trace, control, final, ctx.transitions)
+        return self._graph_result(prepared, turn, trace, control, trace.data, final)
+
+    def _graph_result(self, prepared, turn, trace, control, data, final):
         from finrag.answering.generation import ANSWER_VERSION, PRECISION_ANSWER_VERSION
         from finrag.core.files import digest
 

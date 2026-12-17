@@ -85,7 +85,7 @@ def live_factory(
     dsn, root, config, schema=LIVE_SCHEMA, *, memory_policy=None, operation_budget=None,
     financial_workflow=None, strict_opening=False, short_policy=None, synthesis="legacy",
 ):
-    if synthesis not in {"direct", "legacy"} or (synthesis == "direct" and (
+    if synthesis not in {"direct", "legacy", "evidence"} or (synthesis in {"direct", "evidence"} and (
             financial_workflow != "supervisor" or short_policy != "bounded" or memory_policy != "window")):
         raise ValueError("invalid_live_synthesis")
     if config.engine != "langgraph":

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from finrag.agent.conversation import prepare_research_turn
+from finrag.agent.conversation import EvidenceReceipt, prepare_research_turn
 from finrag.agent.conversation_planning import PriorUserTurn
 from finrag.agent.planner import Catalog, PipelineConfig
 from finrag.agent.policy import RunControl, RunPolicy
@@ -74,7 +74,8 @@ def run(question, scope, plan, *, corpus=None, evidence=None, history=(), missin
         prepared.planning_context.recent_users = list(history)
     prepared.planning_context.cutoff_locked = locked
     worker = worker or Research(evidence)
-    executor = FinancialTurnExecutor(worker, supervised=True, synthesis=synthesis)
+    executor = FinancialTurnExecutor(worker, supervised=True, synthesis=synthesis,
+                                     short_policy="bounded" if synthesis == "evidence" else None)
     docs, facts = zip(*(corpus or [sample("ALP", 6), sample("BTA", 11)]), strict=True)
     executor.read = lambda *_: facts[:1] if missing else facts + extra_facts
     trace = Trace(turn.id, {})
@@ -1479,3 +1480,59 @@ def test_reviewer_only_returns_advice_and_writer_must_still_prove_it():
     assert "团队扩张" in state["result"].answer
     assert "Compare the disclosure" not in state["result"].answer
     assert state["research_proof"].draft["structured_answer"]["sections"][0]["status"] == "supported"
+
+
+class RetrievalOnly(WritingResearch):
+    def __call__(self, *args, **kwargs):
+        raise AssertionError("no draft or legacy Research fallback allowed")
+
+    def collect_evidence(self, prepared, turn, trace, control):
+        self.queries.append(prepared.request._source_documents)
+        doc = self.override or min(self.queries[-1])
+        ticker = doc.split("-")[0]
+        source = {"citation": "E1", "document_id": doc, "ticker": ticker,
+                  "fiscal_year": 2025, "filed_at": "2026-02-01",
+                  "source_url": f"https://example.org/{ticker}", "text": "Costs rose due to increased staffing."}
+        return EvidenceReceipt(prepared, prepared.plan, (source,),
+                               TurnResult(outcome="retrieved", report_document_ids=[doc]))
+
+
+@pytest.mark.parametrize("mode,attempts", [
+    ("ok", 1), ("wrong_source", 0), ("invalid_quote", 2), ("empty", 0),
+    ("repair", 2), ("no_budget", 0), ("provider_failure", 1), ("one_call", 1),
+])
+def test_evidence_only_worker_and_safe_delivery(mode, attempts):
+    from finrag.providers.llm import ProviderFailure
+
+    class Worker(RetrievalOnly):
+        def collect_evidence(self, *args):
+            if mode == "empty":
+                return TurnResult(outcome="insufficient_evidence")
+            return super().collect_evidence(*args)
+
+        def generate(self, messages, **kwargs):
+            self.quote = ("invented" if mode in {"invalid_quote", "one_call"} or
+                          (mode == "repair" and not self.calls) else "increased staffing")
+            response = super().generate(messages, **kwargs)
+            if mode == "provider_failure":
+                raise ProviderFailure("unavailable")
+            return response
+
+    worker = Worker(override="BTA-2025" if mode == "wrong_source" else None)
+    limit = {"no_budget": 0, "one_call": 1}.get(mode, 2)
+    state, _, stages = mixed(worker=worker, synthesis="evidence", short=True, budget=RunPolicy(max_model_calls=limit))
+    assert [name for name, _ in worker.calls] == ["supervisor_evidence_write", "supervisor_evidence_repair"][:attempts]
+    for _, payload in worker.calls:
+        assert "research" not in payload and "feedback" not in payload
+        assert len(payload["data"]) == 2
+        assert [e["document_id"] for e in payload["evidence"]] == ["ALP-2025"]
+    assert stages["financial_join"]["financial_amount"] == "complete"
+    if mode in {"ok", "repair"}:
+        assert state["result"].outcome == "answered"
+        assert "员工增加推高了成本[E1]" in state["result"].answer
+        assert stages["supervisor_evidence_write"]["repaired"] == (mode == "repair")
+    else:
+        assert state["result"].outcome == "partial_answer"
+        assert "[E1]" not in state["result"].answer and "invented" not in state["result"].answer
+        if mode not in {"empty", "wrong_source"}:
+            assert "未能提供通过核验的财报解释" in state["result"].answer

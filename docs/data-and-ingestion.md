@@ -1,6 +1,6 @@
 # Data, chunking and ingestion
 
-For Supervisor B, use an empty local PostgreSQL database with the vector extension available. Publish the original corpus and optionally the expansion below. Then run `fr-rag-serve financial-backfill` against the archived HTML and `fr-rag-serve conversation-db --live --action setup` before serving. [Browser guide](trace-explorer.md).
+For live Supervisor conversations, use an empty local PostgreSQL database with the vector extension available. Publish the original corpus and optionally the expansion below. Then run `fr-rag-serve financial-backfill` against the archived HTML and `fr-rag-serve conversation-db --live --action setup` before serving. [Browser guide](trace-explorer.md).
 
 ## Corpus
 

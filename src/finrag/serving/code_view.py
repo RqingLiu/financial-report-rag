@@ -61,6 +61,16 @@ COMPONENTS = {
     "supervisor_critic": [
         ("financial/workflow.py", "critic_node", "核对原问、两份回执和原文，只返回复核意见"),
     ],
+    "supervisor_evidence_write": [
+        ("agent/conversation.py", "ExistingTurnExecutor.collect_evidence", "Research 返回带来源的证据，不生成草稿"),
+        ("financial/workflow.py", "_write_evidence", "Supervisor 直接依据年报原文写解释并校验"),
+        ("financial/synthesis.py", "Delivery.parse_evidence", "逐条绑定引文，校验目标财年和缺项"),
+        ("financial/claim_validation.py", "covered_comparison", "识别已由 Data 核算的重复比较"),
+        ("financial/claim_validation.py", "source_attribution", "核实归因原句和比较期间"),
+    ],
+    "supervisor_research_answer": [
+        ("agent/conversation.py", "ExistingTurnExecutor.write_from_evidence", "Supervisor 接收证据后生成研究回答"),
+    ],
     "supervisor_synthesis": [
         ("financial/synthesis.py", "prepare_delivery", "冻结财务结果、范围和完整的解释证据"),
         ("financial/synthesis.py", "Delivery.parse", "核验解释逐条引用的原文和目标财年"),

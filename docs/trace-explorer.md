@@ -4,18 +4,19 @@ Run `fr-rag-serve serve` after [publishing the corpus and setting up the live sc
 
 | Launcher option | Page at / |
 | --- | --- |
-| No flags, `--conversation-live` or `--financial-workflow supervisor` | Supervisor B with direct writing, bounded planning and window memory |
+| No flags, `--conversation-live` or `--financial-workflow supervisor` / `evidence` | Supervisor D with bounded planning and window memory. Research returns cited passages. |
+| `--financial-workflow direct` | Supervisor B with a Research draft for mixed answers. |
 | `--conversation-mock` | Synthetic scenarios, separate PostgreSQL namespace and paid requests disabled |
 | `--single` | Standalone Research explorer |
 | `--financial-workflow legacy`, `tools` or `research` | Older DeepSeek execution modes for comparison |
 
 The live launcher uses the [conversation profile](../configs/conversation-memory-evaluation.json), OpenAI GPT-5.6 Terra and Voyage. The standalone query CLI still uses its own profile. The live server exposes a standalone Research view at `/single` using that server’s selected provider. Confirm the active settings at `/conversations/config`. The app is unauthenticated and loopback only.
 
-Check `/readyz` for dependencies and `/readiness` for local ledger status. The B profile caps requests at $0.15 and defaults to a cumulative $4.90 OpenAI stop. A local `FINRAG_SERVING_OPENAI_LIMIT_USD` can override the cumulative amount. Do not combine it with `FINRAG_SERVING_PROJECT_LIMIT_USD`. Browser limits do not authorize experiment jobs. Existing usage and outstanding reservations still count.
+Check `/readyz` for dependencies and `/readiness` for local ledger status. Each live Supervisor profile caps requests at $0.15 and defaults to a cumulative $4.90 OpenAI stop. A local `FINRAG_SERVING_OPENAI_LIMIT_USD` can override the cumulative amount. Do not combine it with `FINRAG_SERVING_PROJECT_LIMIT_USD`. Browser limits do not authorize experiment jobs. Existing usage and outstanding reservations still count.
 
 ## Read a conversation trace
 
-The task strip follows the recorded turn. Select history, understanding, scope, assignment, dispatch, Data, Research, writing or delivery to inspect the inputs, outputs, duration, available state and code. A clarification can return before dispatch. The parallel marker means independent workers. A dependent explanation starts after the Supervisor verifies the calculation. A rejected draft shows a fallback label. The event `financial_join` records final checks in the Supervisor. There is no independent Join node.
+The task strip follows the recorded turn. Select history, understanding, scope, assignment, dispatch, Data, Research, writing or delivery to inspect the inputs, outputs, duration, available state and code. A clarification can return before dispatch. The parallel marker means independent workers. A dependent explanation starts after the Supervisor verifies the calculation. In D, inspect `supervisor_research_answer` for pure disclosures and `supervisor_evidence_write.outputs.claim_checks` for mixed answers. A rejected explanation can receive one repair. If it still fails, the Supervisor keeps checked numbers and marks the missing explanation. The event `financial_join` records final checks in the Supervisor. There is no independent Join node.
 
 ## Standalone Research explorer
 

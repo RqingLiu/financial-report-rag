@@ -2,20 +2,21 @@
 
 ## Default conversation · December 16, 2026
 
-`fr-rag-serve serve` launches the live multi-turn app with **Supervisor B**. The [launcher](../src/finrag/serving/cli.py) selects `supervisor`, bounded planning, window memory, `synthesis="direct"` and the Terra adapter. The [profile](../configs/conversation-memory-evaluation.json) supplies index and request limits. Selecting the JSON alone does not select an orchestration mode or chat provider. Programmatic factories retain explicit compatibility settings for old experiments.
+`fr-rag-serve serve` launches the live multi-turn app with **Supervisor D**. The [launcher](../src/finrag/serving/cli.py) selects `supervisor`, bounded planning, window memory, `synthesis="evidence"` and the Terra adapter. The [profile](../configs/conversation-memory-evaluation.json) supplies index and request limits. Selecting the JSON alone does not select an orchestration mode or chat provider. Programmatic factories retain explicit compatibility settings for old experiments.
 
 ```mermaid
 flowchart TD
   U["Question + session"] --> S["Supervisor · resolve scope and assign tasks"]
-  S -->|facts or calculations| D["Data · annual facts and formulas"]
-  S -->|disclosures| R["Research · retrieve, rerank, cite"]
-  S -->|missing scope or out of bounds| L["Clarify or state limits"]
+  S -->|facts or calculations| D["Data · verify inputs and compute"]
+  S -->|disclosures| R["Research · retrieve and rerank passages"]
+  S -->|unclear or out of scope| L["Clarify or state limits"]
   D --> V["Supervisor · verify worker results"]
   V -->|explanation depends on the result| R
-  R --> V
-  V -->|eligible mixed answer| W["Supervisor · write and check explanation"]
-  V -->|single worker or partial result| F["Supervisor · final response"]
-  W -->|accepted draft or verified fallback| F
+  R -->|passages and sources| V
+  V -->|supported explanation| W["Supervisor · write from evidence"]
+  W --> C["Check claims, scope and citations"]
+  C --> F["Deliver verified answer or mark gaps"]
+  V -->|numbers only or missing evidence| F
   F --> P[("PostgreSQL · commit turn")]
   L --> P
 ```
@@ -25,14 +26,14 @@ flowchart TD
 | Session → Supervisor | Current message, two recent committed turns, confirmed context and scoped older references. A disclosure cutoff constrains the reports available. | [Session adapter](../src/finrag/serving/conversation_api.py), [short dialogue](../src/finrag/financial/short_dialogue.py) |
 | Supervisor → workers | Resolve the requested output, bind issuers, periods and filings, then validate ownership and ordering. Clarification can end the turn before dispatch. | [Staged planning](../src/finrag/financial/staged.py), [dispatch](../src/finrag/financial/workflow.py) |
 | Data → Supervisor | Verified values or missing inputs with source records. The financial tools control the operations, units and precision. | [Fact store](../src/finrag/financial/store.py), [tools](../src/finrag/financial/tools.py) |
-| Research → Supervisor | Scoped evidence, draft and citations. Dense HNSW Top 20 per search, up to 512 unique candidates, up to 80 for LLM reranking, 8k evidence within 24k prompt tokens. | [Research graph](../src/finrag/agent/graph.py) |
-| Supervisor → session | Collect independent results or authorize dependent research. Reuse verified amounts. Direct writing requires complete Data, one verified report and one explanation objective. If the draft fails validation, preserve the checked worker result. | [Synthesis contract](../src/finrag/financial/synthesis.py), [controller](../src/finrag/financial/workflow.py) |
+| Research → Supervisor | Scoped passages, source identifiers and the authorized plan. Dense HNSW Top 20 per search, up to 512 unique candidates, up to 80 for LLM reranking, 8k evidence within 24k prompt tokens. | [Research graph](../src/finrag/agent/graph.py) |
+| Supervisor → session | Authorize dependent research after checking the calculation. Write from passages and verified facts. For a supported mixed question, allow one repair before returning checked numbers with an explicit gap. | [Synthesis](../src/finrag/financial/synthesis.py), [claim checks](../src/finrag/financial/claim_validation.py), [controller](../src/finrag/financial/workflow.py) |
 
-The graph has no standalone Join node. `financial_join` is a trace label inside Supervisor finalization. The Critic branch is inactive in B. The earlier A/B/C worker-routing experiments used different arm names. In the [latest comparison](evaluation.md), B means direct Supervisor writing and C adds advisory review.
+The graph has no standalone Join node. `financial_join` is a trace label inside Supervisor finalization. The default path skips the Critic. In the [current comparison](evaluation.md), D receives original passages and B receives a Research draft. Earlier routing experiments used different arm names.
 
 ## Research path and supporting services
 
-The standalone Research engine and the Research worker use the bounded LangGraph StateGraph in `agent/graph.py`. `serving/runtime.py` adapts single-query calls. PostgreSQL stores sources, indexes, facts and conversation history. The standalone command and `serve --single` retain the DeepSeek profile. In B, OpenAI GPT-5.6 Terra handles model calls including reranking. Voyage embeds retrieval queries.
+The standalone Research engine and the Research worker use the bounded LangGraph StateGraph in `agent/graph.py`. `serving/runtime.py` adapts single-query calls. PostgreSQL stores sources, indexes, facts and conversation history. The standalone command and `serve --single` retain the DeepSeek profile. In B and D, OpenAI GPT-5.6 Terra handles model calls including reranking. Voyage embeds retrieval queries.
 
 The [writer](../src/finrag/answering/generation.py) checks evidence scope for each issuer. If a repair still crosses issuers, only unchanged, independently supported sections can survive. The response identifies the missing issuer and remains partial. When the planner identifies a subannual turning point, the writer requires a cited excerpt for the named series and period. This check depends on the planner flag and cannot establish that a quotation entails the conclusion.
 
@@ -545,3 +546,19 @@ Supervisor review. The Supervisor keeps verified financial figures and any suppo
 explanation. The final note distinguishes partial evidence, a filtered claim
 and an unverified quantitative attribution. An independent explanation can
 also carry its own note when the calculation fails.
+
+### Evidence-only Research worker
+
+Run `fr-rag-serve serve` for D or `fr-rag-serve serve --financial-workflow direct` for B. Both use the same history window, supervisor plan, financial tools, retrieval, reranker and provider limits. Sending a live question may incur charges.
+
+Research stops at the evidence gate and returns a turn-local [EvidenceReceipt](../src/finrag/agent/conversation.py) with the authorized plan, request context and ordered passages. The receipt records availability only. The Supervisor checks the selected disclosure and consumes the receipt once. For standalone disclosures it invokes the existing answer and validation functions. For eligible mixed requests it sends the bounded history, checked Data results and original passages to the [evidence writer](../src/finrag/financial/synthesis.py). No Research draft is generated. Data amounts remain deterministic. A model response must bind each claim to a continuous excerpt and respect the selected period.
+
+The mixed path permits one contract repair if the run budget allows it. An invalid or unavailable explanation leaves verified numbers intact and marks the answer partial. Unchecked worker text is never substituted. The mixed writer currently supports one explanation objective in one verified filing. A pure numerical lookup does not need a prose writer.
+
+After a fixed-input replay on 12 mixed questions, both modes ran [57 live turns each](evaluation.md). The switch saves a draft on mixed questions. Relevance and delivery coverage still need monitoring.
+
+#### Claim validation in D
+
+The [claim compiler](../src/finrag/answering/claims.py) validates the response envelope, sentence boundaries and every source excerpt. The [evidence-only checks](../src/finrag/financial/claim_validation.py) can omit a complete comparison of two annual rates already delivered by Data. Both periods, issuer, metric, direction and filing precision must agree. Unknown wording, conditions or extra clauses prevent automatic omission. A unique, sentence-initial attribution excerpt may be expanded to the exact source sentence, retaining a comparator within the verified periods. The final citation and attribution checks still apply.
+
+Inspect `supervisor_evidence_write.outputs.claim_checks` by attempt and claim index, then `verify_selection` and `financial_join` for actual delivery. A valid sibling can still be withheld when another claim could contain a necessary qualification. Only the accepted attempt supplies text. Source matches establish provenance. Semantic support, omitted details and relevance still require review.

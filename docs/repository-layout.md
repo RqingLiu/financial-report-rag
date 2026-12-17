@@ -1,6 +1,6 @@
 # 目录、模块和数据流
 
-默认入口是 `fr-rag-serve serve`。[启动参数](../src/finrag/serving/cli.py)将 [会话适配器](../src/finrag/serving/conversation_api.py)接入 [Supervisor B](../src/finrag/financial/workflow.py)。入口按需调用 [Data 工具](../src/finrag/financial/tools.py)和 [Research 图](../src/finrag/agent/graph.py)。[完整架构图](../README.zh-CN.md)涵盖两类任务和提前结束分支。下文的 10 个节点描述 Research 内部执行过程。
+默认入口是 `fr-rag-serve serve`。[启动参数](../src/finrag/serving/cli.py)将 [会话适配器](../src/finrag/serving/conversation_api.py)接入 [Supervisor D](../src/finrag/financial/workflow.py)。入口按需调用 [Data 工具](../src/finrag/financial/tools.py)和 [Research 图](../src/finrag/agent/graph.py)。[完整架构图](../README.zh-CN.md)涵盖两类任务和提前结束分支。下文的 10 个节点描述 Research 内部执行过程。
 
 ## 文件职责
 

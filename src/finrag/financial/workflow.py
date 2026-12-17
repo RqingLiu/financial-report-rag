@@ -12,6 +12,7 @@ from psycopg import Error
 from psycopg.errors import ConnectionTimeout, QueryCanceled
 from pydantic import ValidationError
 
+from finrag.agent.conversation import EvidenceReceipt
 from finrag.agent.conversation_cutoff import confirms_existing_date, resolve_cutoff
 from finrag.agent.conversation_layers import bound_recent_context, later_correction
 from finrag.agent.conversation_planning import (
@@ -414,6 +415,7 @@ class State(TypedDict, total=False):
     selected_dispatch: Dispatch
     inventory_result: TurnResult
     research: TurnResult
+    evidence_receipt: EvidenceReceipt | None
     research_nodes: int
     research_proof: "ResearchProof"
     explanation: ExplanationHandoff | None
@@ -1268,7 +1270,16 @@ def run_research(work, prepared, reason=None, *, independent=False):
             "task_id": "research",
         }) as span:
             try:
-                result = work.executor.legacy(prepared, work.turn, work.trace, work.control)
+                worker = work.executor.legacy
+                if getattr(work.executor, "synthesis", None) == "evidence":
+                    worker = worker.collect_evidence
+                result = worker(prepared, work.turn, work.trace, work.control)
+                if isinstance(result, EvidenceReceipt):
+                    span["outputs"] = {"outcome": Outcome.RETRIEVED, **result.summary()}
+                    span["state_before"] = {"research": None}
+                    span["state_after"] = {"research": span["outputs"]}
+                    work.trace.data["inputs"]["original_question"] = work.prepared.request.question
+                    return result
             except (ConnectionTimeout, QueryCanceled, TimeoutError, PolicyStop) as exc:
                 work.control.check()
                 if not independent or (isinstance(exc, PolicyStop) and exc.outcome != Outcome.TIMEOUT):
@@ -1487,6 +1498,8 @@ def join(work, dispatch, receipt, research, explanation=None, *, proof=None, fal
                 extra = "两家公司金额相同，无法唯一选出一家做后续解释。"
             elif peer_status == "period_tie":
                 extra = "两个财年结果相同，无法唯一选出一个财年。"
+            elif peer_status == "unverified_explanation":
+                extra = "已保留核算结果。本轮未能提供通过核验的财报解释。"
             elif peer_status == "period_unavailable":
                 extra = "现有证据无法确认应解释的财年。"
             elif peer_status and peer_status not in {"verified_peer", "verified_period"}:
@@ -1819,7 +1832,14 @@ def research_node(state: State, runtime: Runtime[Work]):
         prepared = replace(prepared, request=prepared.request.within_documents(pins))
     start_nodes = work.control.node_count
     result = run_research(work, prepared, reason, independent=state.get("independent") is not None)
-    if pins:
+    packet = result if isinstance(result, EvidenceReceipt) else None
+    if packet:
+        result = packet.status
+        if pins and (len(pins) != 1 or not matches_filing(pins[0], packet.passages, work.catalog, state["plan"].as_of)):
+            result = TurnResult(outcome=Outcome.INSUFFICIENT, error_code="unverified_filing_fallback")
+            packet = None
+            work.trace.data.update(runtime_evidence=[], generation={})
+    elif pins:
         stage = "financial_fallback_sources" if state.get("research_fallback") else "research_history_sources"
         with work.trace.stage(stage, {"pins": list(pins)}) as span:
             verified = verified_report_sources(
@@ -1830,6 +1850,11 @@ def research_node(state: State, runtime: Runtime[Work]):
                 result = TurnResult(outcome=Outcome.INSUFFICIENT, error_code="unverified_filing_fallback")
                 work.trace.data.update(runtime_evidence=[], generation={})
     update: State = {"research": result, "research_nodes": work.control.node_count - start_nodes}
+    if getattr(work.executor, "synthesis", None) == "evidence":
+        update["evidence_receipt"] = packet
+        if prepared.explanation_only:
+            update["research_proof"] = ResearchProof({}, list(packet.passages) if packet else [])
+        return update
     if prepared.explanation_only:
         update["research_proof"] = ResearchProof(
             work.trace.data.get("generation", {}),
@@ -1878,6 +1903,83 @@ def _model_step(work, delivery, *, review=False, feedback=None):
         return result
 
 
+def _write_evidence(work, delivery):
+    """No Worker draft is available. Only a rejected claim contract can trigger a repair."""
+    from finrag.answering.claims import REPAIR
+
+    model = TracedModel(work.executor.legacy.model, work.trace)
+    correction = None
+    # Leave the final checks enough room even when the answer call cannot be admitted.
+    if work.control.node_count + 2 > work.control.policy.max_nodes:
+        return None
+    work.control.enter_node("answer")
+    work.trace.operation_id = work.control.operation_id
+    with bind_control(work.control), work.trace.stage(
+        "supervisor_evidence_write", {"source": "verified_data_and_passages"},
+    ) as span:
+        checks = []
+        for attempt in range(1 + work.control.policy.max_schema_repairs):
+            if not _room(work, 1):
+                span["outputs"] = {"claim_checks": checks, "fallback": "model_budget"}
+                return None
+            try:
+                if attempt:
+                    work.control.repair("supervisor_evidence")
+                reply = model.generate(**delivery.evidence_request(correction=correction))
+                checks.append([])
+                draft = delivery.parse_evidence(reply, checks[-1])
+            except PlanRejected as exc:
+                if attempt or not work.control.policy.max_schema_repairs:
+                    span["outputs"] = {"claim_checks": checks, "fallback": str(exc)}
+                    return None
+                correction = {"error": str(exc), "instruction": REPAIR}
+                continue
+            except PolicyStop as exc:
+                if exc.outcome != Outcome.BUDGET:
+                    raise
+                span["outputs"] = {"claim_checks": checks, "fallback": "request_budget"}
+                return None
+            except (ProviderFailure, BudgetExceeded) as exc:
+                span["outputs"] = {"claim_checks": checks, "fallback": type(exc).__name__}
+                return None
+            span["outputs"] = {"claim_checks": checks, **draft, "repaired": bool(attempt)}
+            return draft
+
+
+def write_evidence(state, work):
+    """Consume a retrieval receipt once, after the Supervisor has collected all required workers."""
+    packet = state.get("evidence_receipt")
+    if not packet:
+        return {}
+    research = packet.status
+    update = {"evidence_receipt": None}
+    if not state.get("explanation") or state.get("research_fallback"):
+        with work.trace.stage("supervisor_research_answer", packet.summary()) as span:
+            result = work.executor.legacy.write_from_evidence(packet, work.turn, work.trace, work.control, work.catalog)
+            span["outputs"] = {"outcome": result.outcome}
+        if packet.prepared.explanation_only:
+            update["research_proof"] = ResearchProof(work.trace.data.get("generation", {}), list(packet.passages))
+        return {**update, "research": result}
+
+    delivery = prepare_delivery(state, work, authorized_assignment(state), evidence_only=True)
+    draft = _write_evidence(work, delivery) if delivery else None
+    if not draft:
+        # Do not substitute a stale draft or attach unsupported snippets to verified amounts.
+        return {**update, "research": research.model_copy(update={
+            "outcome": Outcome.INSUFFICIENT, "answer": "", "report_document_ids": [],
+        }), "research_proof": ResearchProof({}, []), "delivery": delivery}
+
+    section, = draft["structured_answer"]["sections"]
+    outcome = {"supported": Outcome.ANSWERED, "partial": Outcome.PARTIAL, "missing": Outcome.INSUFFICIENT}
+    research = research.model_copy(update={
+        "answer": section["answer"], "outcome": outcome[section["status"]],
+        "report_document_ids": sorted({e["document_id"] for e in packet.passages}),
+        "prompt_id": "supervisor-evidence-v1",
+    })
+    return {**update, "research": research, "research_proof": ResearchProof(draft, list(packet.passages)),
+            "explanation": replace(state["explanation"], research_focus={}), "delivery": delivery}
+
+
 def critic_node(state: State, runtime: Runtime[Work]):
     """The reviewer cannot write an answer or replace worker state."""
     return {"feedback": _model_step(runtime.context, state["delivery"], review=True)}
@@ -1902,13 +2004,13 @@ def supervise(state: State, runtime: Runtime[Work], *, check=None, commit=None):
 
     mode = getattr(work.executor, "synthesis", "legacy")
     delivery = state.get("delivery")
-    if mode != "legacy" and not delivery and state.get("explanation"):
+    if mode in {"direct", "critic"} and not delivery and state.get("explanation"):
         delivery = prepare_delivery(state, work, authorized_assignment(state))
         if delivery:
             update["delivery"] = delivery
             if mode == "critic" and _room(work, 2):
                 return update
-    if delivery and _room(work, 1):
+    if mode in {"direct", "critic"} and delivery and _room(work, 1):
         draft = _model_step(work, delivery, feedback=state.get("feedback"))
         if draft:
             proof = replace(state["research_proof"], draft=draft)
@@ -2002,7 +2104,9 @@ def record_report_basis(work, result):
 class FinancialTurnExecutor:
     def __init__(self, legacy, *, supervised=False, read_older=None, parallel_reader=None, strict_opening=False,
                  short_policy=None, synthesis="legacy"):
-        if synthesis not in {"legacy", "direct", "critic"} or (not supervised and synthesis != "legacy"):
+        if synthesis == "evidence" and short_policy != "bounded":
+            raise ValueError("evidence_requires_bounded_supervisor")
+        if synthesis not in {"legacy", "direct", "critic", "evidence"} or (not supervised and synthesis != "legacy"):
             raise ValueError("invalid_supervisor_synthesis")
         self.synthesis = synthesis
         if short_policy is not None and (not supervised or strict_opening or short_policy not in {"bounded", "single"}):

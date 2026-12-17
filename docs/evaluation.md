@@ -1,8 +1,45 @@
 # Evaluation evidence and limits
 
-## Supervisor B · December 16, 2026
+## Supervisor D vs B · December 16, 2026
 
-**Milestone decision.** Use direct Supervisor writing for live conversations. Leave the independent Critic off. The latest run is a regression on a previously examined panel, with no new independent sign-off. See [the browser configuration](architecture.md) and [paired, anonymized scores](../reports/public/supervisor-direct-17.json). The tables below separate two experiments.
+**D is the default for live conversations.** On mixed questions B asks Research for a draft before the Supervisor writes. D passes the original evidence to the Supervisor, which writes and validates the explanation. See the [execution flow](architecture.md) and [anonymous paired rows](../reports/public/supervisor-bd-57.csv).
+
+Each mode started 23 empty sessions on the same application revision, using GPT-5.6 Terra, Voyage, 16 filings, 528 annual facts and a two-turn memory window. Retrieval and reranking limits were fixed. The run order was B development, D development, D regression, B regression. Each group had isolated application caches and up to two concurrent dialogues. Provider caching and model sampling may vary. Each turn used its own session's actual history and ran once. The regression panel is the former holdout, already examined during development.
+
+### Quality and delivery
+
+The [rubric](../specs/009-answer-evaluation/contracts/whole_answer_rubric.json) scores each dimension from 1 to 5, scaled by 20. Assistant review used the original requests, history, references, evidence and visible answers. There was no paid judge or independent blind review. Means below cover delivered answers including partial ones. The delivery denominator excludes six scope controls, all handled correctly by both modes.
+
+| Panel · Mode | Delivered | Completeness | Truthfulness | Faithfulness | Relevance | Clarity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dev · B | 36/36 | 96.67 | 99.44 | 99.44 | 89.44 | 90.00 |
+| Dev · **D** | 36/36 | 98.89 | 98.89 | 98.89 | 90.00 | 92.78 |
+| Regression · B | 13/15 | 90.77 | 98.46 | 98.46 | 89.23 | 87.69 |
+| Regression · **D** | 12/15 | 95.00 | 98.33 | 98.33 | 81.67 | 88.33 |
+
+On the 12 regression turns both delivered, completeness tied at 95, truthfulness and faithfulness at 98.33 and clarity at 88.33. Relevance fell from 88.33 to 81.67. Some D answers included unrelated filing details. Counting missing answers as zero across all 15 answerable regression turns reduces completeness to 78.67 for B and 76.00 for D. This sample does not establish a generalization gain.
+
+Strict passes require correct behavior, task delivery, citations and minimum scores. A dialogue passes only if every turn passes. Numeric checks include requested operands missing from the visible answer.
+
+| Panel · Mode | Strict | Dialogues | Numeric | Tokens | p50 / p95 (s) | USD |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dev · B | 38/40 | 10/12 | 30/30 | 592,510 | 8.38 / 11.49 | 1.3674 |
+| Dev · D | 39/40 | 11/12 | 30/30 | 453,111 | 7.87 / 9.34 | 1.0756 |
+| Regression · B | 13/17 | 7/11 | 13/19 | 227,841 | 7.80 / 16.05 | 0.5378 |
+| Regression · D | 13/17 | 7/11 | 12/19 | 164,723 | 7.14 / 11.67 | 0.4047 |
+
+### Combined resource use
+
+| Mode | Strict passes | Entire dialogues | Numeric checks | Calls | Tokens | p50 / p95 (s) | Cost |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| B | 51/57 | 17/23 | 43/49 | 179 | 820,351 | 8.36 / 13.71 | $1.9052 |
+| **D** | 52/57 | 18/23 | 42/49 | 159 | 617,834 | 7.86 / 10.50 | $1.4802 |
+
+Both passed 16/17 mixed turns. D used fewer tokens on all 17 (284,951 vs 482,626) and finished faster on 16. Overall p95 fell 23.4%. The evaluation allowed reservations up to $1.50 per turn. The demo caps each turn at $0.15. Costs come from the local usage ledger. Latencies are elapsed seconds per turn, with nearest-rank p95. Run `python scripts/verify_public_evidence.py` to recompute the panel summaries.
+
+## Earlier Supervisor B comparison
+
+This earlier study compared A with B and separately evaluated an advisory Critic. [Paired scores](../reports/public/supervisor-direct-17.json) come from a different run.
 
 ### End-to-end regression
 

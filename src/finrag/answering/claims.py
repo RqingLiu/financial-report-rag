@@ -65,10 +65,8 @@ def render_claim(text, refs):
     return text + "".join(f"[{key}]" for key in refs) + "。"
 
 
-def compile_claims(result, need_id, sources):
-    """Compile independent, sourced statements into the ordinary section interface."""
-    from finrag.financial.explanation import explanation_sentences
-
+def read_claims(result):
+    """Reject malformed or truncated envelopes before evaluating individual claims."""
     if result["finish_reason"] != "stop":
         raise PlanRejected("answer_truncated")
     try:
@@ -78,26 +76,41 @@ def compile_claims(result, need_id, sources):
     gaps = draft.missing_evidence
     if (not draft.claims and not gaps) or any(re.search(r"[\[\]\r\n]", gap) for gap in gaps):
         raise PlanRejected("invalid_claim_gap")
-    lines, bindings = [], []
-    for claim in draft.claims:
-        if re.search(r"[\[\];；\r\n]", claim.text):
-            raise PlanRejected("claim_requires_split")
-        text = claim.text.rstrip("。！？.!?").strip()
-        refs = {}
-        for anchor in claim.sources:
-            excerpt = " ".join(anchor.quote.split())
-            if (anchor.id not in sources or not any(c.isalnum() for c in excerpt)
-                    or excerpt not in " ".join(sources[anchor.id].split())):
-                raise PlanRejected("claim_excerpt_not_in_cited_source")
-            refs.setdefault(anchor.id, []).append(excerpt)
-        line = render_claim(text, refs)
-        if not text or list(explanation_sentences(line, inline_suffix=True)) != [line]:
-            raise PlanRejected("claim_requires_split")
-        lines.append(line)
-        bindings.append({"need_id": need_id, "text": text, "sources": refs})
+    return draft
+
+
+def bind_claim(claim, need_id, sources):
+    """Verify the complete sentence and every source. Never prune individual anchors."""
+    from finrag.financial.explanation import explanation_sentences
+
+    if re.search(r"[\[\];；\r\n]", claim.text):
+        raise PlanRejected("claim_requires_split")
+    text = claim.text.rstrip("。！？.!?").strip()
+    refs = {}
+    for anchor in claim.sources:
+        excerpt = " ".join(anchor.quote.split())
+        if (anchor.id not in sources or not any(c.isalnum() for c in excerpt)
+                or excerpt not in " ".join(sources[anchor.id].split())):
+            raise PlanRejected("claim_excerpt_not_in_cited_source")
+        refs.setdefault(anchor.id, []).append(excerpt)
+    line = render_claim(text, refs)
+    if not text or list(explanation_sentences(line, inline_suffix=True)) != [line]:
+        raise PlanRejected("claim_requires_split")
+    return {"need_id": need_id, "text": text, "sources": refs}
+
+
+def assemble_claims(need_id, bindings, gaps):
+    lines = [render_claim(c["text"], c["sources"]) for c in bindings]
     section = {
         "need_id": need_id, "answer": "\n".join(lines) or "本次证据不足以回答。",
         "status": "missing" if not lines else "partial" if gaps else "supported",
         "missing_evidence": gaps,
     }
     return {"sections": [section], "limitations": []}, bindings
+
+
+def compile_claims(result, need_id, sources):
+    """Strict compiler used by the regular writer."""
+    draft = read_claims(result)
+    bindings = [bind_claim(claim, need_id, sources) for claim in draft.claims]
+    return assemble_claims(need_id, bindings, draft.missing_evidence)

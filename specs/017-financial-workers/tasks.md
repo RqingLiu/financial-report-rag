@@ -271,3 +271,14 @@
 - [x] T249 Select bounded direct synthesis in the launcher and verify provider, budget and opt-out behavior.
 - [x] T250 Verify the browser workflow against stored events, including early exits and rejected drafts.
 - [x] T251 Publish paired metrics and bilingual setup instructions, retaining private receipts locally.
+
+- [x] T252 Implement optional evidence handoff and single Supervisor writing with bounded failure behavior.
+- [x] T253 Exercise invalid evidence, unsupported claims, empty evidence and replay integrity without network access.
+- [x] T254 Compare frozen mixed turns, review the original rubric and report tokens, cost, timing and regressions.
+
+- [x] T255 Separate claim checks from draft assembly, preserving strict synthesis and bounded recovery.
+- [x] T256 Test unseen periods, qualifiers, attribution, contradictory numbers and unsupported claims.
+- [x] T257 Replay mixed development histories offline and review paired grades and retained evidence.
+
+- [x] T258 Select evidence-only synthesis by default, with explicit direct synthesis and matching trace labels.
+- [x] T259 Document and verify anonymized paired scores, separate coverage from delivered quality, and check the release index.
