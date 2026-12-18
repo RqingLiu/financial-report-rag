@@ -1,6 +1,6 @@
 # Financial Report RAG · 美股年报研究
 
-[English](README.md) · [架构与源码](docs/architecture.md) · [评测报告](docs/evaluation.md) · [入库指南](docs/data-and-ingestion.md)
+[English](README.md) · [架构与源码](docs/architecture.md) · [架构演进与实验取舍](docs/architecture-decisions.zh-CN.md) · [评测报告](docs/evaluation.md) · [入库指南](docs/data-and-ingestion.md)
 
 用自然语言查年报、核算财务指标，并在同一会话里追问。比如“AMD FY2025 合并营收是多少？管理层如何解释变化？”系统从财务事实表取数，从年报原文找原因，分别展示来源和处理过程。
 
@@ -36,6 +36,8 @@ flowchart TD
 | [Supervisor](src/finrag/financial/workflow.py) | 核对来源，根据证据[撰写解释](src/finrag/financial/synthesis.py)。混合题可修复一次。解释仍未通过校验时，保留已验证的数字并说明缺项。纯数值查询直接返回结果。 |
 
 图中没有独立 Join 节点。Trace 中的 `financial_join` 表示 Supervisor 内部的交付检查。独立 Critic 仅保留为实验选项。
+
+[架构演进与实验取舍](docs/architecture-decisions.zh-CN.md)记录了如何定位证据丢失、拆分计算与解释任务，以及为什么保留 Top 80 精排、关闭独立 Critic、去掉 Research 草稿。
 
 ## 最新评测 · 2026 年 12 月
 

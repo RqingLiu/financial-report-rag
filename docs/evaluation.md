@@ -1,5 +1,7 @@
 # Evaluation evidence and limits
 
+[Architecture decisions and experiment trade-offs (中文)](architecture-decisions.zh-CN.md) connects these results to the changes in retrieval, planning and answer generation.
+
 ## Supervisor D vs B · December 16, 2026
 
 **D is the default for live conversations.** On mixed questions B asks Research for a draft before the Supervisor writes. D passes the original evidence to the Supervisor, which writes and validates the explanation. See the [execution flow](architecture.md) and [anonymous paired rows](../reports/public/supervisor-bd-57.csv).

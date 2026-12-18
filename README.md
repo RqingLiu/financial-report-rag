@@ -1,6 +1,6 @@
 # Financial Report RAG
 
-[简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Evaluation](docs/evaluation.md) · [Setup and ingestion](docs/data-and-ingestion.md)
+[简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Design decisions (中文)](docs/architecture-decisions.zh-CN.md) · [Evaluation](docs/evaluation.md) · [Setup and ingestion](docs/data-and-ingestion.md)
 
 Ask a question about a US annual filing, check the numbers against the source, and follow up in the same conversation. For example, “How much revenue did AMD report in FY2025, and what drove the change?” The system can look up consolidated revenue, retrieve management’s explanation and show the evidence behind each part.
 
@@ -36,6 +36,8 @@ flowchart TD
 | [Supervisor](src/finrag/financial/workflow.py) | Check sources and [write from evidence](src/finrag/financial/synthesis.py). A mixed answer can receive one repair. If the explanation still fails checks, preserve verified numbers and flag the gap. Numeric lookups skip prose generation. |
 
 There is no independent Join node. The `financial_join` trace event records the Supervisor’s final checks. A separate Critic remains an experimental option.
+
+[Design decisions (中文)](docs/architecture-decisions.zh-CN.md) explains how experiments on evidence loss, financial calculations and mixed answers led to bounded reranking and a single writer.
 
 ## Results · December 2026
 

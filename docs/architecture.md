@@ -1,5 +1,7 @@
 # Architecture and implementation map
 
+[Design decisions and experiments (中文)](architecture-decisions.zh-CN.md) · [Evaluation results](evaluation.md)
+
 ## Default conversation · December 16, 2026
 
 `fr-rag-serve serve` launches the live multi-turn app with **Supervisor D**. The [launcher](../src/finrag/serving/cli.py) selects `supervisor`, bounded planning, window memory, `synthesis="evidence"` and the Terra adapter. The [profile](../configs/conversation-memory-evaluation.json) supplies index and request limits. Selecting the JSON alone does not select an orchestration mode or chat provider. Programmatic factories retain explicit compatibility settings for old experiments.
