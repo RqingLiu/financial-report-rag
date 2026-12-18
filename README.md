@@ -8,7 +8,7 @@ The measured corpus covers NVIDIA, AMD, Micron, Alphabet and Amazon. It contains
 
 ## How a turn works
 
-The default local conversation runs **Supervisor D** in LangGraph. The Supervisor owns the plan and final answer. Both workers return results to it. Independent requests can run in parallel. When the explanation depends on a comparison, the Supervisor checks the calculation before requesting research.
+The local demo uses **Supervisor D**, which writes directly from filing evidence. LangGraph coordinates each turn. The Supervisor owns the plan and final answer. Both workers return results to it. Independent requests can run in parallel. When the explanation depends on a comparison, the Supervisor checks the calculation before requesting research.
 
 ```mermaid
 flowchart TD
@@ -37,25 +37,38 @@ flowchart TD
 
 There is no independent Join node. The `financial_join` trace event records the Supervisor’s final checks. A separate Critic remains an experimental option.
 
-[Design decisions (中文)](docs/architecture-decisions.zh-CN.md) explains how experiments on evidence loss, financial calculations and mixed answers led to bounded reranking and a single writer.
-
 ## Results · December 2026
 
-B and D each ran 40 development turns and 17 regression turns on the same code revision. B starts with a Research draft. D sends passages to the Supervisor. **Efficiency drove the switch to D.** Both passed 16 of 17 mixed questions, where D used 41% fewer tokens.
+### How the answer changed across four designs
+
+A mixed question asks for both a number and an explanation, such as “How much did AMD’s revenue grow, and why?” Data calculates the change. The design question was how to combine that figure with management’s explanation from the filing.
+
+| Version | How the answer is assembled | What the experiment showed |
+| --- | --- | --- |
+| A · Rule-based assembly | Code combines the Data result and the Research answer using fixed rules. | The original approach passed 10 of 12 mixed turns in the development comparison. |
+| B · Research draft | Research writes a cited draft. The Supervisor uses it to write the explanation alongside verified figures. | B passed 12/12. Completeness rose from 88.33 to 96.67, at the cost of a second writing step. |
+| C · Draft plus Critic | A separate model reviews the worker outputs and advises the Supervisor before it writes. | C also passed 12/12. The Critic used 70,528 extra tokens and recommended no changes. We left it off. |
+| **D · Evidence only (default)** | Research returns cited passages. The Supervisor writes directly from those passages and the Data result, then checks each claim. | Dropping the draft saved 41% of tokens on mixed turns in the end-to-end comparison below. |
+
+The [12-turn study](docs/evaluation.md#fixed-input-development-comparison) reused earlier A results and held history and worker outputs fixed for B and C. The [architecture decision log (中文)](docs/architecture-decisions.zh-CN.md) traces the experiments from retrieval and memory to [the four answer designs](docs/architecture-decisions.zh-CN.md#writer).
+
+### End-to-end comparison · Research draft vs. evidence only
+
+We ran B and D on the same code revision with GPT-5.6 Terra and Voyage. Each handled 40 development turns and 17 previously examined regression turns in separate sessions. **Both passed 16 of 17 mixed turns.** D used fewer tokens on all 17 and was faster on 16.
 
 Scores cover delivered answers, including partial responses, on a 100-point scale. Delivery counts use answerable turns. Both modes handled all six boundary cases correctly. These count toward strict passes.
 
 | Panel · Mode | Delivered | Completeness | Truthfulness | Faithfulness | Relevance | Clarity |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Dev · B | 36/36 | 96.67 | 99.44 | 99.44 | 89.44 | 90.00 |
-| Dev · **D** | 36/36 | 98.89 | 98.89 | 98.89 | 90.00 | 92.78 |
-| Regression · B | 13/15 | 90.77 | 98.46 | 98.46 | 89.23 | 87.69 |
-| Regression · **D** | 12/15 | 95.00 | 98.33 | 98.33 | 81.67 | 88.33 |
+| Dev · B · Draft | 36/36 | 96.67 | 99.44 | 99.44 | 89.44 | 90.00 |
+| Dev · **D · Evidence** | 36/36 | 98.89 | 98.89 | 98.89 | 90.00 | 92.78 |
+| Regression · B · Draft | 13/15 | 90.77 | 98.46 | 98.46 | 89.23 | 87.69 |
+| Regression · **D · Evidence** | 12/15 | 95.00 | 98.33 | 98.33 | 81.67 | 88.33 |
 
 | Mode | Strict passes | Entire dialogues | Numeric checks | Calls | Tokens | p50 / p95 (s) | Cost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| B | 51/57 | 17/23 | 43/49 | 179 | 820,351 | 8.36 / 13.71 | $1.9052 |
-| **D** | 52/57 | 18/23 | 42/49 | 159 | 617,834 | 7.86 / 10.50 | $1.4802 |
+| B · Draft | 51/57 | 17/23 | 43/49 | 179 | 820,351 | 8.36 / 13.71 | $1.9052 |
+| **D · Evidence** | 52/57 | 18/23 | 42/49 | 159 | 617,834 | 7.86 / 10.50 | $1.4802 |
 
 D used 24.7% fewer tokens and cost 22.3% less overall. Both passed 13/17 regression turns. D delivered one fewer answer. On the 12 answers both delivered, completeness tied at 95 and relevance fell from 88.33 to 81.67. The former holdout was already examined, so better generalization remains unproven.
 
