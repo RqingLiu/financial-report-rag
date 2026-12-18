@@ -1,6 +1,6 @@
 # Financial Report RAG
 
-[简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Design decisions (中文)](docs/architecture-decisions.zh-CN.md) · [Evaluation](docs/evaluation.md) · [Setup and ingestion](docs/data-and-ingestion.md)
+[简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Design decisions](docs/architecture-decisions.md) · [Evaluation](docs/evaluation.md) · [Setup and ingestion](docs/data-and-ingestion.md)
 
 Ask a question about a US annual filing, check the numbers against the source, and follow up in the same conversation. For example, “How much revenue did AMD report in FY2025, and what drove the change?” The system can look up consolidated revenue, retrieve management’s explanation and show the evidence behind each part.
 
@@ -50,7 +50,7 @@ A mixed question asks for both a number and an explanation, such as “How much 
 | C · Draft plus Critic | A separate model reviews the worker outputs and advises the Supervisor before it writes. | C also passed 12/12. The Critic used 70,528 extra tokens and recommended no changes. We left it off. |
 | **D · Evidence only (default)** | Research returns cited passages. The Supervisor writes directly from those passages and the Data result, then checks each claim. | Dropping the draft saved 41% of tokens on mixed turns in the end-to-end comparison below. |
 
-The [12-turn study](docs/evaluation.md#fixed-input-development-comparison) reused earlier A results and held history and worker outputs fixed for B and C. The [architecture decision log (中文)](docs/architecture-decisions.zh-CN.md) traces the experiments from retrieval and memory to [the four answer designs](docs/architecture-decisions.zh-CN.md#writer).
+The [12-turn study](docs/evaluation.md#fixed-input-development-comparison) reused earlier A results and held history and worker outputs fixed for B and C. The [architecture decision log](docs/architecture-decisions.md) traces the experiments from retrieval and memory to [the four answer designs](docs/architecture-decisions.md#writer).
 
 ### End-to-end comparison · Research draft vs. evidence only
 

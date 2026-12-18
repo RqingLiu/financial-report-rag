@@ -1,6 +1,6 @@
 # Evaluation evidence and limits
 
-[Architecture decisions and experiment trade-offs (中文)](architecture-decisions.zh-CN.md) connects these results to the changes in retrieval, planning and answer generation.
+The [architecture decision log](architecture-decisions.md) connects these results to the changes in retrieval, planning and answer generation.
 
 ## Supervisor D vs B · December 16, 2026
 

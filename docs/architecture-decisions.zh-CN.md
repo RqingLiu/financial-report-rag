@@ -1,6 +1,6 @@
 # 从财报检索到 Supervisor D，架构是怎么定下来的
 
-[项目首页](../README.zh-CN.md) · [当前架构与源码](architecture.md) · [检索实验](experiments.md) · [端到端评测](evaluation.md)
+[English](architecture-decisions.md) · [项目首页](../README.zh-CN.md) · [当前架构与源码](architecture.md) · [检索实验](experiments.md) · [端到端评测](evaluation.md)
 
 **“比较两家公司的自由现金流，哪家增长更快？只解释增长更快的那家。”** 下文用这个示例说明流程，实测结果单独标明样本。
 

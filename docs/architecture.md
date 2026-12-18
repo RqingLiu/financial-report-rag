@@ -1,6 +1,6 @@
 # Architecture and implementation map
 
-[Design decisions and experiments (中文)](architecture-decisions.zh-CN.md) · [Evaluation results](evaluation.md)
+[Design decisions and experiments](architecture-decisions.md) · [Evaluation results](evaluation.md)
 
 ## Default conversation · December 16, 2026
 

@@ -1,6 +1,6 @@
 # Development history
 
-[Architecture decisions and experiment trade-offs (中文)](architecture-decisions.zh-CN.md) covers retrieval, conversation memory, worker contracts, evaluation and the switch to Supervisor D.
+The [architecture decision log](architecture-decisions.md) covers retrieval, conversation memory, worker contracts, evaluation and the switch to Supervisor D.
 
 | Increment | Work and evidence boundary |
 | --- | --- |
